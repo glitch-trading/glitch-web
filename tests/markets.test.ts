@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getCatalog, marketEndpoint, marketRoute, parseCandles, readBook, readDepth, readLadder, readQuotes } from "../src/markets/api.ts"
-import { groupBook, latestQuote, limitPlot, rollingAverage } from "../src/markets/model.ts"
+import { limitPlot, rollingAverage } from "@glitch/charting"
+import { groupBook, latestQuote } from "../src/markets/model.ts"
 
 test("market direct links are bounded to catalog, pair and optional venue", () => {
   assert.deepEqual(marketRoute("/markets"), {})

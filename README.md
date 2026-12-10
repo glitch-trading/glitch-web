@@ -1,37 +1,22 @@
-# React + TypeScript + Vite
+# glitch-web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The glitch research dashboard, landing page and guide site. It talks to the core
+feeds and Lab servers from [glitch-trading/glitch](https://github.com/glitch-trading/glitch)
+on the same origin. Charts come from [glitch-charting](https://github.com/glitch-trading/glitch-charting).
 
-Currently, two official plugins are available:
+## Develop
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+pnpm install --ignore-scripts
+pnpm build              # then serve dist/ from core: glitch-feeds serve ... --web-dir ../glitch-web/dist
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The guide pages are written in core under `docs/guide/`. `pnpm docs:build` and the
+guide test read them from a core checkout: `../glitch` next to this repository, or
+the path in `GLITCH_CORE_DIR`.
 
-### Lab reports
+## Lab reports
 
 Strategies includes the dashboard strategy catalog and read-only Lab studies.
 Run details open at `/strategies/lab/{id}` and the hypothesis journal opens at

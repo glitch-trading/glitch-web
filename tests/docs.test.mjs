@@ -21,12 +21,13 @@ test("guide build emits static pages and rejects invalid contributions", async t
   const helper = fixture("docs/guide/strategies/generate_api.py")
   await writeFile(helper, "raise RuntimeError('guide build must never execute this helper')\n")
   await symlink(fileURLToPath(new URL("../node_modules", import.meta.url)), fixture("web/node_modules"))
-  await cp(new URL("../../.github/docs-content.json", import.meta.url), fixture(".github/docs-content.json"))
+  const core = process.env.GLITCH_CORE_DIR ?? fileURLToPath(new URL("../../glitch/", import.meta.url))
+  await cp(join(core, ".github/docs-content.json"), fixture(".github/docs-content.json"))
   const front = "---\ntitle: Guide\ndescription: A checked guide.\norder: 0\n---\n\n"
   await writeFile(fixture("docs/guide/strategies/index.md"), front + "Strategy section.")
   const build = async source => {
     await writeFile(fixture("docs/guide/index.md"), source)
-    return spawnSync(process.execPath, [fixture("web/docs/build.mjs")], { encoding: "utf8", timeout: 10_000 })
+    return spawnSync(process.execPath, [fixture("web/docs/build.mjs")], { encoding: "utf8", timeout: 10_000, env: { ...process.env, GLITCH_CORE_DIR: root } })
   }
   const clean = await build(front + "## Detail\n\n[Jump](#detail)\n\n[Archive](../record.md#historical-record_id)\n\n[Source](../../crates/example/source.rs)\n\n[Directory](../../crates/example/)\n\n```js # check\nassert.ok(mock)\n```\n")
   assert.equal(clean.status, 0, clean.stderr)

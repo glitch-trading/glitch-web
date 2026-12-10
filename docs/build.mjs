@@ -8,10 +8,13 @@ import { promisify } from "node:util"
 import MarkdownIt from "markdown-it"
 import { parse } from "yaml"
 
-const guide = fileURLToPath(new URL("../../docs/guide/", import.meta.url))
-const repository = fileURLToPath(new URL("../../", import.meta.url))
+// The guide lives in the core repository. Build against a core checkout: GLITCH_CORE_DIR, or ../glitch next to this repo.
+const core = new URL(process.env.GLITCH_CORE_DIR ? `file://${process.env.GLITCH_CORE_DIR.replace(/\/?$/, "/")}` : "../../glitch/", import.meta.url)
+const guide = `${await realpath(fileURLToPath(new URL("docs/guide/", core)))}/`
+const repository = `${await realpath(fileURLToPath(core))}/`
+const webRoot = await realpath(fileURLToPath(new URL("../", import.meta.url)))
 const output = new URL("../dist/docs/", import.meta.url)
-const policy = JSON.parse(await readFile(new URL("../../.github/docs-content.json", import.meta.url), "utf8"))
+const policy = JSON.parse(await readFile(new URL(".github/docs-content.json", core), "utf8"))
 const patterns = Object.entries(policy.patterns).map(([label, pattern]) => [label, new RegExp(pattern, "im")])
 const bannedNames = new Set(policy.nameHashes)
 const md = new MarkdownIt({ html: false })
@@ -91,13 +94,20 @@ async function repositoryTarget(path, fragment) {
   const candidate = join(guide, path).replace(/\/$/, "")
   if (!candidate.startsWith(repository) || `${candidate}/`.startsWith(guide)) return
   const relative = candidate.slice(repository.length)
+  // Guide links into web/ point at this repository, which is published as glitch-web.
+  if (relative.startsWith("web/") && relative.split("/").slice(1).every(part => /^[\w-][\w.-]*$/.test(part)))
+    return sourceTarget(`${webRoot}/${relative.slice(4)}`, relative.slice(4), "glitch-web", fragment)
   const rootFiles = ["AGENTS.md", "Cargo.toml", "compose.yaml", "justfile", "rust-toolchain.toml"]
-  const sourceDirectories = ["docs", "crates", "config", "deploy", "python", "web"]
+  const sourceDirectories = ["docs", "crates", "config", "deploy", "python"]
   const [directory, ...parts] = relative.split("/")
   const sourcePath = (sourceDirectories.includes(directory) ||
     (directory === ".github" && parts[0] === "workflows")) &&
     parts.length > 0 && parts.every(part => /^[\w-][\w.-]*$/.test(part))
   if (!rootFiles.includes(relative) && !sourcePath) return
+  return sourceTarget(candidate, relative, "glitch", fragment)
+}
+
+async function sourceTarget(candidate, relative, repo, fragment) {
   try {
     if (await realpath(candidate) !== candidate) return
     const metadata = await stat(candidate)
@@ -106,7 +116,7 @@ async function repositoryTarget(path, fragment) {
     const anchors = fragment ? headingAnchors(md.parse(await readFile(candidate, "utf8"), {})) : new Set()
     const file = relative.split("/").map(encodeURIComponent).join("/")
     const view = metadata.isDirectory() ? "tree" : "blob"
-    return { url: `https://github.com/glitch-trading/glitch/${view}/main/${file}`, anchors }
+    return { url: `https://github.com/glitch-trading/${repo}/${view}/main/${file}`, anchors }
   } catch (error) {
     if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error
   }

@@ -215,6 +215,9 @@ importers:
       '@fontsource-variable/geist':
         specifier: 5.3.1
         version: 5.3.1
+      '@glitch/charting':
+        specifier: github:glitch-trading/glitch-charting#45fe7854113c96dd5a4e73e5e0bb7a17b1bb84d7
+        version: https://codeload.github.com/glitch-trading/glitch-charting/tar.gz/45fe7854113c96dd5a4e73e5e0bb7a17b1bb84d7(react@19.3.1)
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
@@ -233,9 +236,6 @@ importers:
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
-      lightweight-charts:
-        specifier: 5.0.9
-        version: 5.0.9
       lucide-react:
         specifier: 1.88.0
         version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
@@ -486,6 +486,12 @@ packages:
 
   '@fontsource-variable/geist@5.3.1':
     resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
+
+  '@glitch/charting@https://codeload.github.com/glitch-trading/glitch-charting/tar.gz/45fe7854113c96dd5a4e73e5e0bb7a17b1bb84d7':
+    resolution: {gitHosted: true, integrity: sha512-DChel0ZfDfqJcIhBmiXdEN5G/0pJGDp3I0vLb6Fv6SfvW7sYuZdnZKeyeyskY5cGDSfATymGorrtOZmXOlr/6Q==, tarball: https://codeload.github.com/glitch-trading/glitch-charting/tar.gz/45fe7854113c96dd5a4e73e5e0bb7a17b1bb84d7}
+    version: 0.1.0
+    peerDependencies:
+      react: ^19.3.1
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
@@ -3326,6 +3332,11 @@ snapshots:
   '@floating-ui/utils@0.2.12': {}
 
   '@fontsource-variable/geist@5.3.1': {}
+
+  '@glitch/charting@https://codeload.github.com/glitch-trading/glitch-charting/tar.gz/45fe7854113c96dd5a4e73e5e0bb7a17b1bb84d7(react@19.3.1)':
+    dependencies:
+      lightweight-charts: 5.0.9
+      react: 19.3.1
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 

@@ -11,7 +11,7 @@ import { controlStyle, MarketPanel, MarketResult } from "./shared"
 import { DepthChart } from "./depth"
 import { useMarket } from "./use-market"
 
-const CandleChart = lazy(() => import("./candle-chart"))
+const CandleChart = lazy(() => import("@glitch/charting").then(module => ({ default: module.CandleChart })))
 const intervals: Interval[] = ["5m", "15m", "1h", "4h"]
 function Countdown({ at }: { at: number }) {
   const [now, setNow] = useState(Date.now)

@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { type Depth, type Pair } from "./api"
-import { LinePlot, type PlotLine } from "./line-plot"
+import { LinePlot, type PlotLine } from "@glitch/charting"
 import { bps, colors, number, statusLabel, time } from "./model"
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 })
 
