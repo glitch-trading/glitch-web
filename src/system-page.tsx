@@ -27,7 +27,7 @@ function RequestError({ error, retry }: { error: unknown; retry?: () => void }) 
 
 const containerFields = [
   ["name", "Container"], ["state", "State"], ["health", "Health"], ["image", "Image"],
-  ["since", "Since"], ["restarts", "Restarts"], ["cpu", "CPU"], ["memory", "Memory"], ["ports", "Ports"],
+  ["since", "Since"], ["created", "Created (UTC)"], ["restarts", "Restarts"], ["cpu", "CPU"], ["memory", "Memory"], ["ports", "Ports"],
 ] as const
 
 function display(value: unknown): string {
@@ -35,6 +35,25 @@ function display(value: unknown): string {
   if (Array.isArray(value)) return value.length ? value.map(display).join(", ") : "—"
   if (typeof value === "object") return JSON.stringify(value)
   return String(value)
+}
+
+function displayContainerField(key: string, value: unknown): string {
+  if (key === "created" && typeof value === "number") {
+    const date = new Date(value * 1000)
+    return Number.isNaN(date.valueOf()) ? "—" : date.toISOString().replace("T", " ").replace(/\.000Z$/, "")
+  }
+  if (key === "ports" && Array.isArray(value)) {
+    return value.flatMap((port: unknown) => {
+      if (!port || typeof port !== "object" || !("private" in port) || typeof port.private !== "number") return []
+      const protocol = "protocol" in port && typeof port.protocol === "string" ? `/${port.protocol}` : ""
+      const target = `${port.private}${protocol}`
+      if (!("public" in port) || typeof port.public !== "number") return [target]
+      const ip = "ip" in port && typeof port.ip === "string" ? port.ip : ""
+      const host = ip.includes(":") ? `[${ip}]:` : ip ? `${ip}:` : ""
+      return [`${host}${port.public} → ${target}`]
+    }).join(", ") || "—"
+  }
+  return display(value)
 }
 
 function Containers({ rows, linkNames = false }: { rows: SystemRow[]; linkNames?: boolean }) {
@@ -47,7 +66,7 @@ function Containers({ rows, linkNames = false }: { rows: SystemRow[]; linkNames?
           {rows.map((row, index) => <TableRow key={index}>{containerFields.map(([key]) =>
             <TableCell key={key} className={key === "name" ? "font-medium" : "max-w-72 whitespace-normal break-words"}>
               {key === "state" || key === "health" ? <Badge variant="outline">{display(row[key])}</Badge> : key === "name" && linkNames && typeof row.name === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(row.name)
-                ? <a className="underline underline-offset-4" href={`/containers/${row.name}`}>{row.name}</a> : display(row[key])}
+                ? <a className="underline underline-offset-4" href={`/containers/${row.name}`}>{row.name}</a> : displayContainerField(key, row[key])}
             </TableCell>)}</TableRow>)}
           {!rows.length && <TableRow><TableCell colSpan={containerFields.length} className="text-center text-muted-foreground">No containers reported.</TableCell></TableRow>}
         </TableBody>
@@ -110,6 +129,7 @@ function Logs({ container }: { container: string }) {
 function LogOutput({ query, wrap, setWrap }: { query: LogQuery; wrap: boolean; setWrap: (value: boolean) => void }) {
   const [lines, setLines] = useState<string[] | null>(null)
   const [following, setFollowing] = useState(false)
+  const [truncated, setTruncated] = useState(false)
   const [canFollow, setCanFollow] = useState(false)
   const [failure, setFailure] = useState<{ error: unknown } | null>(null)
   const [copyStatus, setCopyStatus] = useState("")
@@ -123,6 +143,7 @@ function LogOutput({ query, wrap, setWrap }: { query: LogQuery; wrap: boolean; s
       cursor.current = page.cursor
       setCanFollow(page.cursor !== null)
       setLines(visibleLogLines(page.lines))
+      setTruncated(page.truncated)
     }).catch(error => {
       if (!controller.signal.aborted) setFailure({ error })
     })
@@ -134,13 +155,23 @@ function LogOutput({ query, wrap, setWrap }: { query: LogQuery; wrap: boolean; s
     const controller = new AbortController()
     async function follow(checkpoint: string) {
       try {
-        await api.follow(query, checkpoint, controller.signal, page => {
+        let next = checkpoint
+        while (!controller.signal.aborted) {
+          const status = await api.follow(query, next, controller.signal, page => {
+            if (controller.signal.aborted) return
+            if (!page.cursor) throw new Error("The log stream did not provide a resume cursor.")
+            cursor.current = page.cursor
+            if (page.truncated) setTruncated(true)
+            if (page.lines.length) setLines(previous => visibleLogLines([...(previous ?? []), ...page.lines]))
+          })
           if (controller.signal.aborted) return
-          if (!page.cursor) throw new Error("The log stream did not provide a resume cursor.")
-          cursor.current = page.cursor
-          setLines(previous => visibleLogLines([...(previous ?? []), ...page.lines]))
-        })
-        if (!controller.signal.aborted) throw new Error("The log stream ended. Select Follow to resume.")
+          if (!cursor.current || status === "limit" || (status === "more" && cursor.current === next)) {
+            throw new Error("The log window hit a limit without a new checkpoint. Reload the log view to continue.")
+          }
+          next = cursor.current
+          // Keep the backend connection closed between bounded windows.
+          await new Promise(resolve => setTimeout(resolve, status === "more" ? 100 : 1000))
+        }
       } catch (error) {
         if (controller.signal.aborted) return
         setFailure({ error })
@@ -185,6 +216,8 @@ function LogOutput({ query, wrap, setWrap }: { query: LogQuery; wrap: boolean; s
     {lines && (lines.length
       ? <LogText lines={lines} wrap={wrap} output={output} />
       : <p className="text-sm text-muted-foreground">No lines matched these filters.</p>)}
+    {lines && <p className="text-sm text-muted-foreground">Search matches recognized log summaries. Other message text is redacted.</p>}
+    {truncated && <p role="status" className="text-sm text-muted-foreground">Some logs fall outside the available window or reached a display limit.</p>}
     {lines && <p className="text-xs text-muted-foreground">Showing {lines.length} lines. The viewer keeps up to 500.</p>}
   </div>
 }
