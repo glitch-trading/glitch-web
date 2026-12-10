@@ -95,8 +95,12 @@ async function repositoryTarget(path, fragment) {
   if (!candidate.startsWith(repository) || `${candidate}/`.startsWith(guide)) return
   const relative = candidate.slice(repository.length)
   // Guide links into web/ point at this repository, which is published as glitch-web.
-  if (relative.startsWith("web/") && relative.split("/").slice(1).every(part => /^[\w-][\w.-]*$/.test(part)))
-    return sourceTarget(`${webRoot}/${relative.slice(4)}`, relative.slice(4), "glitch-web", fragment)
+  const [top, ...rest] = relative.split("/")
+  if (top === "web") {
+    if (!rest.every(part => /^[\w-][\w.-]*$/.test(part))) return
+    const inner = rest.join("/")
+    return sourceTarget(inner ? `${webRoot}/${inner}` : webRoot, inner, "glitch-web", fragment)
+  }
   const rootFiles = ["AGENTS.md", "Cargo.toml", "compose.yaml", "justfile", "rust-toolchain.toml"]
   const sourceDirectories = ["docs", "crates", "config", "deploy", "python"]
   const [directory, ...parts] = relative.split("/")
