@@ -21,7 +21,7 @@ test("guide build emits static pages and rejects invalid contributions", async t
   const helper = fixture("docs/guide/strategies/generate_api.py")
   await writeFile(helper, "raise RuntimeError('guide build must never execute this helper')\n")
   await symlink(fileURLToPath(new URL("../node_modules", import.meta.url)), fixture("web/node_modules"))
-  const core = process.env.GLITCH_CORE_DIR ?? fileURLToPath(new URL("../../glitch/", import.meta.url))
+  const core = process.env.GLITCH_CORE_DIR ?? fileURLToPath(new URL("../../glitch-core/", import.meta.url))
   await cp(join(core, ".github/docs-content.json"), fixture(".github/docs-content.json"))
   const front = "---\ntitle: Guide\ndescription: A checked guide.\norder: 0\n---\n\n"
   await writeFile(fixture("docs/guide/strategies/index.md"), front + "Strategy section.")

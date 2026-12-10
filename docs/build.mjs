@@ -8,8 +8,8 @@ import { promisify } from "node:util"
 import MarkdownIt from "markdown-it"
 import { parse } from "yaml"
 
-// The guide lives in the core repository. Build against a core checkout: GLITCH_CORE_DIR, or ../glitch next to this repo.
-const core = new URL(process.env.GLITCH_CORE_DIR ? `file://${process.env.GLITCH_CORE_DIR.replace(/\/?$/, "/")}` : "../../glitch/", import.meta.url)
+// The guide lives in the core repository. Build against a core checkout: GLITCH_CORE_DIR, or ../glitch-core next to this repo.
+const core = new URL(process.env.GLITCH_CORE_DIR ? `file://${process.env.GLITCH_CORE_DIR.replace(/\/?$/, "/")}` : "../../glitch-core/", import.meta.url)
 const guide = `${await realpath(fileURLToPath(new URL("docs/guide/", core)))}/`
 const repository = `${await realpath(fileURLToPath(core))}/`
 const webRoot = await realpath(fileURLToPath(new URL("../", import.meta.url)))
@@ -108,7 +108,7 @@ async function repositoryTarget(path, fragment) {
     (directory === ".github" && parts[0] === "workflows")) &&
     parts.length > 0 && parts.every(part => /^[\w-][\w.-]*$/.test(part))
   if (!rootFiles.includes(relative) && !sourcePath) return
-  return sourceTarget(candidate, relative, "glitch", fragment)
+  return sourceTarget(candidate, relative, "glitch-core", fragment)
 }
 
 async function sourceTarget(candidate, relative, repo, fragment) {

@@ -1,7 +1,7 @@
 # glitch-web
 
 The glitch research dashboard, landing page and guide site. It talks to the core
-feeds and Lab servers from [glitch-trading/glitch](https://github.com/glitch-trading/glitch)
+feeds and Lab servers from [glitch-trading/glitch-core](https://github.com/glitch-trading/glitch-core)
 on the same origin. Charts come from [glitch-charting](https://github.com/glitch-trading/glitch-charting).
 
 ## Develop
@@ -13,7 +13,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
 The guide pages are written in core under `docs/guide/`. `pnpm docs:build` and the
-guide test read them from a core checkout: `../glitch` next to this repository, or
+guide test read them from a core checkout: `../glitch-core` next to this repository, or
 the path in `GLITCH_CORE_DIR`.
 
 ## Lab reports
