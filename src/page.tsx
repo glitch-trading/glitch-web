@@ -19,6 +19,7 @@ import { matchesAssetClass, type AssetClassSelection } from "@/lib/asset-class"
 
 const CompaniesPage = lazy(() => import("./markets/companies-page").then(module => ({ default: module.CompaniesPage })))
 const NewsPage = lazy(() => import("./markets/news-page").then(module => ({ default: module.NewsPage })))
+const AddNewsSource = lazy(() => import("./markets/news-page").then(module => ({ default: module.AddNewsSource })))
 const LiveSourcesPage = lazy(() => import("./live-sources-page").then(module => ({ default: module.LiveSourcesPage })))
 const MarketsPage = lazy(() => import("./markets/markets-page").then(module => ({ default: module.MarketsPage })))
 const SystemPage = lazy(() => import("./system-page").then(module => ({ default: module.SystemPage })))
@@ -80,7 +81,7 @@ export function Page({ location, navigate, onTitle }: {
   const dataTitle = dataPages.find(([key]) => key === dataTab)?.[1] ?? "Feeds"
   const editor = strategy && params.get("tab") === "editor"
   const title = editor ? "Editor" : system ? "Containers" : strategy !== undefined || study ? "Strategies"
-    : companies ? "Companies" : marketPlaceholder ?? (marketPage ? "Markets" : dataTitle)
+    : companies ? "Companies" : marketPlaceholder ?? (marketPage ? "Markets" : `Data · ${dataTitle}`)
   const snapshot = loaded?.mode === mode ? loaded : null
 
   useEffect(() => onTitle(title), [title, onTitle])
@@ -153,10 +154,17 @@ export function Page({ location, navigate, onTitle }: {
   return (
     <div className="min-w-0">
           <section className="grid min-w-0 gap-4 p-3 sm:p-4">
+            {/* Tabs wrap instead of scrolling: a scrolling tab bar hides tabs and shows a stray scrollbar. */}
+            {path.startsWith("/data/") && <nav aria-label="Data" className="-mx-3 -mt-3 flex flex-wrap gap-x-1 border-b px-3 sm:-mx-4 sm:-mt-4 sm:px-4">
+              {dataPages.map(([key, label]) => <button key={key} type="button" aria-current={dataTab === key ? "page" : undefined}
+                onClick={() => navigate(`/data/${key}`)}
+                className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm ${dataTab === key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+            </nav>}
             {system ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={system} navigate={navigate} /></Suspense>
               : study ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StudyPage key={study} id={study} params={params} navigate={navigate} /></Suspense>
               : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} /></Suspense>
               : companies ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><CompaniesPage key={path} id={companies[1] ?? null} /></Suspense>
+              : marketPlaceholder === "Add news source" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><AddNewsSource /></Suspense>
               : marketPlaceholder === "News" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><NewsPage params={params} navigate={navigate} /></Suspense>
               : markets ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><MarketsPage route={markets} params={params} navigate={navigate} /></Suspense>
               : liveSources ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><LiveSourcesPage /></Suspense>

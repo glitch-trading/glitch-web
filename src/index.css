@@ -81,6 +81,15 @@
     --chart-3: #ec4899;
     --chart-4: #3b82f6;
     --chart-5: var(--destructive);
+    /* Company colours for venues, lightened where the brand colour disappears on black. */
+    --venue-binance: #f0b90b;
+    --venue-bitget: #1da2b4;
+    --venue-bybit: #f7a600;
+    --venue-coinbase: #3773f5;
+    --venue-hyperliquid: #97fce4;
+    --venue-kraken: #8c6cff;
+    --venue-okx: #e5e5e5;
+    --venue-uniswap: #ff007a;
     --radius: 0.1875rem;
     --sidebar: var(--card);
     --sidebar-foreground: var(--foreground);

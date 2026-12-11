@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getCatalog, marketEndpoint, marketRoute, parseCandles, readBook, readDepth, readLadder, readQuotes } from "../src/markets/api.ts"
 import { limitPlot, rollingAverage } from "@glitch/charting"
-import { groupBook, latestQuote, selectionHref, venueSelection } from "../src/markets/model.ts"
+import { movePane } from "../src/markets/panes-state.ts"
+import { groupBook, latestQuote, marketTypes, selectionHref, venueColor, venueSelection } from "../src/markets/model.ts"
 
 test("market direct links are bounded to catalog, pair and optional venue", () => {
   assert.deepEqual(marketRoute("/markets"), {})
@@ -162,17 +163,33 @@ test("captured depth retains stale evidence and decimal reserves below display p
   assert.equal(ladder.data?.reserves?.base, 1e-18)
 })
 
-test("venue selection comes from the path or the venues list, in catalog order, and rejects bad lists", () => {
-  const venue = (id: string) => ({ id, name: id, kind: "clob" as const, symbol: id, instrument: "spot", nativeQuote: "USD" })
-  const pair = { id: "BTC-USD", label: "BTC/USD", class: "crypto" as const, base: "BTC", quote: "USD", venues: ["a", "b", "c"].map(venue) }
-  assert.deepEqual(venueSelection(pair, "b", null), ["b"])
-  assert.deepEqual(venueSelection(pair, undefined, null), ["a", "b", "c"])
-  assert.deepEqual(venueSelection(pair, undefined, "c,a"), ["a", "c"])
-  assert.throws(() => venueSelection(pair, "z", null), /Unknown venue z/)
-  assert.throws(() => venueSelection(pair, undefined, "a,z"), /Unknown venue z\. Available: a, b, c/)
-  assert.throws(() => venueSelection(pair, undefined, "a,a"), /once/)
-  assert.throws(() => venueSelection(pair, undefined, "a"), /Compare 2 to 12/)
-  assert.equal(selectionHref(pair, ["b"]), "/markets/BTC-USD/b")
-  assert.equal(selectionHref(pair, ["a", "c"]), "/markets/BTC-USD?venues=a,c")
-  assert.throws(() => selectionHref(pair, []), /at least one/)
+test("venues compare within one market type, from the path or a type and venues list", () => {
+  const venue = (id: string, instrument: string) => ({ id, name: id, kind: "clob" as const, symbol: id, instrument, nativeQuote: "USD" })
+  const pair = { id: "BTC-USD", label: "BTC/USD", class: "crypto" as const, base: "BTC", quote: "USD",
+    venues: [venue("hyperliquid", "perpetual"), venue("coinbase", "spot"), venue("binance-usdc", "spot"), venue("bitget-perp", "perpetual")] }
+  const at = (query: string) => new URLSearchParams(query)
+  assert.deepEqual(marketTypes(pair), ["spot", "perpetual"])
+  assert.deepEqual(venueSelection(pair, "hyperliquid", at("")), { type: "perpetual", venues: ["hyperliquid"] })
+  assert.deepEqual(venueSelection(pair, undefined, at("")), { type: "spot", venues: ["coinbase", "binance-usdc"] })
+  assert.deepEqual(venueSelection(pair, undefined, at("type=perpetual&venues=bitget-perp,hyperliquid")), { type: "perpetual", venues: ["hyperliquid", "bitget-perp"] })
+  assert.throws(() => venueSelection(pair, undefined, at("type=futures")), /Unknown market type futures. Available: spot, perpetual/)
+  assert.throws(() => venueSelection(pair, "coinbase", at("type=perpetual")), /coinbase is a spot venue/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase,hyperliquid")), /hyperliquid is not spot/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase,kraken")), /Unknown venue kraken/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase,coinbase")), /once/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase")), /Compare 2 to 12/)
+  assert.equal(selectionHref(pair, "perpetual", ["hyperliquid"]), "/markets/BTC-USD/hyperliquid")
+  assert.equal(selectionHref(pair, "spot", ["coinbase", "binance-usdc"]), "/markets/BTC-USD?type=spot&venues=coinbase,binance-usdc")
+  assert.throws(() => selectionHref(pair, "spot", ["hyperliquid"]), /not spot/)
+  assert.throws(() => selectionHref(pair, "spot", []), /at least one/)
+  // Company colours, with the palette only for venues that have no brand colour.
+  assert.equal(venueColor(pair, "binance-usdc"), "var(--venue-binance)")
+  assert.throws(() => venueColor(pair, "kraken"), /not in BTC-USD/)
+})
+
+test("a dragged panel takes the target's place and rejects unknown panels", () => {
+  const order = ["stats", "price", "books", "quotes", "depth", "trades"] as const
+  assert.deepEqual(movePane([...order], "trades", "price"), ["stats", "trades", "price", "books", "quotes", "depth"])
+  assert.deepEqual(movePane([...order], "price", "depth"), ["stats", "books", "quotes", "depth", "price", "trades"])
+  assert.throws(() => movePane([...order], "chart", "price"), /Unknown panel chart/)
 })

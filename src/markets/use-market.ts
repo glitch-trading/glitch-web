@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 type Result<T> = { data: T | null; error: string | null }
 
 export function useMarket<T>(
   path: string | null, read: (path: string, signal: AbortSignal) => Promise<T>, interval = 5000,
-): Result<T> {
+): Result<T> & { reload: () => void } {
   const [result, setResult] = useState<{ path: string; value: Result<T> }>()
+  // Bumped after a write, so the caller sees its change without waiting for the next poll.
+  const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (!path) return
     const requestPath = path
@@ -26,8 +28,9 @@ export function useMarket<T>(
     }
     void poll()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [path, read, interval])
-  return path && result?.path === path ? result.value : { data: null, error: null }
+  }, [path, read, interval, nonce])
+  const reload = useCallback(() => setNonce(value => value + 1), [])
+  return { ...(path && result?.path === path ? result.value : { data: null, error: null }), reload }
 }
 
 // Several venues polled together, for panels that draw them in one chart or one table.

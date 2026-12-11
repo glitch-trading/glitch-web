@@ -20,15 +20,21 @@ export const empty: Workspace = { windows: [], focused: null, nextId: 1 }
 export const href = (win: Win) => win.history[win.index]
 
 // Windows group by app: launching an app focuses its window instead of stacking duplicates.
+// Small forms open beside the window that asked for them, at a size that fits the form.
+const dialogs: Record<string, { w: number; h: number }> = { "/markets/news/add": { w: 440, h: 420 } }
+
 export function appOf(location: string) {
   const path = location.split("?")[0]
+  // A dialog is not its parent app's window, so the dock never focuses a form instead of the app.
+  if (Object.hasOwn(dialogs, path)) return path
   if (path.startsWith("/strategies")) return "/strategies"
   if (path.startsWith("/containers")) return "/containers"
   if (path.startsWith("/markets/news")) return "/markets/news"
   if (path.startsWith("/markets/companies")) return "/markets/companies"
   if (path.startsWith("/markets")) return "/markets"
-  const data = /^\/data\/([a-z-]+)/.exec(path)
-  return data ? `/data/${data[1]}` : path
+  // Feeds, live sources, archive, jobs and quality are tabs of one Data window.
+  if (path === "/data" || path.startsWith("/data/")) return "/data"
+  return path
 }
 
 function top(state: Workspace) {
@@ -47,6 +53,7 @@ export function focus(state: Workspace, id: number): Workspace {
 
 // The strategy editor always gets its own window, and never navigates away from its strategy.
 export const isEditor = (location: string) => /^\/strategies\/[^/?]+\?(.*&)?tab=editor(&|$)/.test(location)
+const ownWindow = (location: string) => isEditor(location) || Object.hasOwn(dialogs, location.split("?")[0])
 
 // Opening a location that is already open focuses that window; anything else gets a new window,
 // so two markets (or two strategies) can sit side by side.
@@ -56,8 +63,9 @@ export function open(state: Workspace, location: string, desktop: { w: number; h
   const existing = newWindow ? undefined : state.windows.find(win => href(win) === target)
   if (existing) return focus(state, existing.id)
   const step = (state.windows.length % 8) * 28
-  const w = Math.max(MIN_W, Math.min(1100, desktop.w - 48))
-  const h = Math.max(MIN_H, Math.min(760, desktop.h - 48))
+  const size = Object.hasOwn(dialogs, target.split("?")[0]) ? dialogs[target.split("?")[0]] : { w: 1100, h: 760 }
+  const w = Math.max(MIN_W, Math.min(size.w, desktop.w - 48))
+  const h = Math.max(MIN_H, Math.min(size.h, desktop.h - 48))
   const win: Win = {
     id: state.nextId, history: [target], index: 0, z: top(state) + 1, minimized: false, maximized: isEditor(target),
     x: Math.min(24 + step, Math.max(0, desktop.w - w)), y: Math.min(16 + step, Math.max(0, desktop.h - h)), w, h,
@@ -78,16 +86,16 @@ export function navigate(state: Workspace, id: number, location: string): Worksp
   })
 }
 
-// A link followed inside a window navigates that window, except to or from an editor, which opens a window.
+// A link followed inside a window navigates that window, except to or from an editor or a dialog, which opens a window.
 export function follow(state: Workspace, id: number, location: string, desktop: { w: number; h: number }): Workspace {
   const win = state.windows.find(win => win.id === id)
   if (!win) throw new Error(`unknown window ${id}`)
-  return isEditor(location) || isEditor(href(win)) ? open(state, location, desktop) : navigate(state, id, location)
+  return ownWindow(location) || ownWindow(href(win)) ? open(state, location, desktop) : navigate(state, id, location)
 }
 
 // The dock brings an app's frontmost window forward, or opens the app when none is running.
 export function launch(state: Workspace, app: string, desktop: { w: number; h: number }): Workspace {
-  const [front] = state.windows.filter(win => appOf(href(win)) === app).sort((a, b) => b.z - a.z)
+  const [front] = state.windows.filter(win => appOf(href(win)) === appOf(app)).sort((a, b) => b.z - a.z)
   return front ? focus(state, front.id) : open(state, app, desktop, true)
 }
 

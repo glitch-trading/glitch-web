@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 import { LinePlot, type PlotLine } from "@glitch/charting"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -9,63 +9,44 @@ import {
 } from "./api"
 import { QuoteChart } from "./comparison"
 import { DepthChart } from "./depth"
-import { maxVenues, number, selectionHref, statusLabel, time, venueColor } from "./model"
-import { controlStyle, MarketNotice, MarketPanel, MarketResult } from "./shared"
+import { number, statusLabel, time, venueColor, type Selection } from "./model"
+import { Pane } from "./panes"
+import { availablePanes, PaneSlot, type PaneKey, type usePaneLayout } from "./panes-state"
+import { controlStyle, MarketNotice, MarketResult } from "./shared"
+import { VenueDot } from "./toolbar"
 import { useMarket, useMarkets } from "./use-market"
 import { OrderBook, PoolLadder, VenueStats } from "./venue"
 
 const CandleChart = lazy(() => import("@glitch/charting").then(module => ({ default: module.CandleChart })))
 const intervals: Interval[] = ["5m", "15m", "1h", "4h"]
 
-// One market, one venue or several: every panel takes the same selection.
-export function PairView({ pair, selected, assumption, navigate }: {
-  pair: Pair; selected: string[]; assumption: string | null; navigate: (href: string) => void
+// One market, one venue or several of one type: every panel takes the same selection.
+export function PairView({ pair, selection, assumption, navigate, layout }: {
+  pair: Pair; selection: Selection; assumption: string | null; navigate: (href: string) => void
+  layout: ReturnType<typeof usePaneLayout>
 }) {
-  const venues = pair.venues.filter(venue => selected.includes(venue.id))
+  const venues = pair.venues.filter(venue => selection.venues.includes(venue.id))
   const single = venues.length === 1 ? venues[0] : undefined
-  return <>
-    <VenuePicker pair={pair} selected={selected} navigate={navigate} />
-    {single && <VenueStats pair={pair} venue={single} />}
-    <div className={`grid min-w-0 items-start gap-4 ${single ? "xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]" : ""}`}>
-      <PricePanel pair={pair} venues={venues} />
-      <BooksPanel pair={pair} venues={venues} />
-    </div>
-    <QuotesPanel pair={pair} venues={venues} assumption={assumption} navigate={navigate} />
-    <MarketPanel title="Bid / ask depth">
-      <DepthPanel pair={pair} venues={venues} />
-    </MarketPanel>
-    <TradesPanel pair={pair} venues={venues} />
-  </>
-}
-
-function Dot({ pair, id }: { pair: Pair; id: string }) {
-  return <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: venueColor(pair, id) }} aria-hidden />
-}
-
-function VenuePicker({ pair, selected, navigate }: { pair: Pair; selected: string[]; navigate: (href: string) => void }) {
-  function toggle(id: string) {
-    const next = selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id]
-    if (next.length) navigate(selectionHref(pair, pair.venues.map(venue => venue.id).filter(item => next.includes(item))))
+  const close = (key: PaneKey) => () => layout.setClosed([...layout.closed, key])
+  const shown = availablePanes(venues.length === 1).filter(key => !layout.closed.includes(key))
+  if (!shown.length) return <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">All panels are closed. Reopen them from Panels.</p>
+  const panes: Record<PaneKey, ReactNode> = {
+    stats: single && <Pane title={`${single.name} stats`} wide onClose={close("stats")}><VenueStats pair={pair} venue={single} /></Pane>,
+    price: <PricePanel close={close("price")} pair={pair} venues={venues} />,
+    books: <BooksPanel close={close("books")} pair={pair} venues={venues} />,
+    quotes: <QuotesPanel close={close("quotes")} pair={pair} venues={venues} assumption={assumption} navigate={navigate} />,
+    depth: <Pane title="Bid / ask depth" onClose={close("depth")}><DepthPanel pair={pair} venues={venues} /></Pane>,
+    trades: <TradesPanel close={close("trades")} pair={pair} venues={venues} />,
   }
-  return <fieldset className="min-w-0 rounded-lg border px-3 pb-3">
-    <legend className="px-1 text-sm font-medium">Venues</legend>
-    <div className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto pt-1">
-      {pair.venues.map(venue => {
-        const on = selected.includes(venue.id)
-        return <Button key={venue.id} size="sm" variant={on ? "secondary" : "outline"} aria-pressed={on}
-          disabled={(on && selected.length === 1) || (!on && selected.length >= maxVenues)} onClick={() => toggle(venue.id)}>
-          <Dot pair={pair} id={venue.id} />{venue.name}
-        </Button>
-      })}
-      {selected.length > 1 && <span className="text-xs text-muted-foreground">Comparing {selected.length} venues.</span>}
-      {selected.length < pair.venues.length && pair.venues.length > 1 && <Button size="sm" variant="ghost"
-        onClick={() => navigate(selectionHref(pair, pair.venues.slice(0, maxVenues).map(venue => venue.id)))}>Compare all</Button>}
-    </div>
-    <p className="mt-2 text-xs text-muted-foreground">Select one venue for its stats, or up to {maxVenues} to compare them.</p>
-  </fieldset>
+  // Panels keep their DOM position and move with CSS `order`, so charts are not remounted by a drag.
+  return <div className="flex min-w-0 flex-wrap items-start gap-4">
+    {shown.map(key => <PaneSlot.Provider key={key} value={{ key, order: layout.order.indexOf(key), drop: from => layout.move(from, key) }}>
+      {panes[key]}
+    </PaneSlot.Provider>)}
+  </div>
 }
 
-function PricePanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
+function PricePanel({ close, pair, venues }: { close: () => void; pair: Pair; venues: Venue[] }) {
   const [interval, setIntervalValue] = useState<Interval>("5m")
   const [averages, setAverages] = useState(false)
   const single = venues.length === 1 ? venues[0] : undefined
@@ -77,7 +58,7 @@ function PricePanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
     return [{ key: venue.id, color: venueColor(pair, venue.id), points: response.data.map(candle => [candle.open_time_ms, candle.close]) }]
   })
   const loading = venues.some((_, i) => !results[paths[i]])
-  return <MarketPanel title={single ? `${pair.label} candles` : `${pair.label} close by venue`} actions={<div className="flex flex-wrap gap-1">
+  return <Pane onClose={close} title={single ? `${pair.label} candles` : `${pair.label} close by venue`} actions={<div className="flex flex-wrap gap-1">
     {intervals.map(value => <Button key={value} size="sm" variant={interval === value ? "secondary" : "ghost"}
       aria-pressed={interval === value} onClick={() => setIntervalValue(value)}>{value}</Button>)}
     {single && <Button size="sm" variant={averages ? "secondary" : "outline"} aria-pressed={averages} onClick={() => setAverages(!averages)}>SMA</Button>}
@@ -96,7 +77,7 @@ function PricePanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
         }} />
         <p className="text-xs text-muted-foreground">UTC · close price ({pair.quote}) per {interval} candle</p>
       </>)}
-  </MarketPanel>
+  </Pane>
 }
 
 function candleStatus(response: { status: keyof typeof statusLabel; data: unknown[] | null }) {
@@ -106,17 +87,17 @@ function candleStatus(response: { status: keyof typeof statusLabel; data: unknow
 
 function VenueStatusList({ pair, venues, status }: { pair: Pair; venues: Venue[]; status: (venue: Venue) => string }) {
   return <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-    {venues.map(venue => <li key={venue.id} className="flex items-center gap-1"><Dot pair={pair} id={venue.id} />{venue.name} · {status(venue)}</li>)}
+    {venues.map(venue => <li key={venue.id} className="flex items-center gap-1"><VenueDot pair={pair} id={venue.id} />{venue.name} · {status(venue)}</li>)}
   </ul>
 }
 
-function QuotesPanel({ pair, venues, assumption, navigate }: {
-  pair: Pair; venues: Venue[]; assumption: string | null; navigate: (href: string) => void
+function QuotesPanel({ close, pair, venues, assumption, navigate }: {
+  close: () => void; pair: Pair; venues: Venue[]; assumption: string | null; navigate: (href: string) => void
 }) {
   const [size, setSize] = useState("0.1")
   const [window, setWindow] = useState("15m")
   const quotes = useMarket(`${marketEndpoint(pair.id)}/quotes?size=${size}&window=${window}`, readQuotes)
-  return <MarketPanel title="Bid / ask quotes" actions={<div className="flex flex-wrap gap-2">
+  return <Pane onClose={close} title="Bid / ask quotes" actions={<div className="flex flex-wrap gap-2">
     <select aria-label="Quote size" className={controlStyle} value={size} onChange={event => setSize(event.target.value)}>
       {[0.01, 0.1, 1, 10, 100].map(value => <option key={value} value={value}>{number(value)} {pair.base}</option>)}
     </select>
@@ -127,7 +108,7 @@ function QuotesPanel({ pair, venues, assumption, navigate }: {
     {assumption && <p className="text-xs text-muted-foreground">{assumption}</p>}
     <MarketResult result={quotes}>{(data, stale) =>
       <QuoteChart pair={pair} data={data} visible={venues.map(venue => venue.id)} stale={stale} navigate={navigate} />}</MarketResult>
-  </MarketPanel>
+  </Pane>
 }
 
 function DepthPanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
@@ -136,17 +117,17 @@ function DepthPanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
     <DepthChart data={data} pair={pair} visible={venues.map(venue => venue.id)} stale={stale} />}</MarketResult>
 }
 
-function BooksPanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
+function BooksPanel({ close, pair, venues }: { close: () => void; pair: Pair; venues: Venue[] }) {
   const title = venues.every(venue => venue.kind === "clob") ? venues.length > 1 ? "Order books" : "Order book"
     : venues.some(venue => venue.kind === "clob") ? "Order books and quote ladders" : venues.length > 1 ? "Quote ladders" : "Quote ladder"
-  return <MarketPanel title={title}>
+  return <Pane onClose={close} title={title}>
     <div className={venues.length > 1 ? "grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]" : ""}>
       {venues.map(venue => <section key={venue.id} className="min-w-0 space-y-2" aria-label={`${venue.name} book`}>
-        {venues.length > 1 && <h3 className="flex items-center gap-1.5 text-sm font-medium"><Dot pair={pair} id={venue.id} />{venue.name}</h3>}
+        {venues.length > 1 && <h3 className="flex items-center gap-1.5 text-sm font-medium"><VenueDot pair={pair} id={venue.id} />{venue.name}</h3>}
         <VenueBook pair={pair} venue={venue} />
       </section>)}
     </div>
-  </MarketPanel>
+  </Pane>
 }
 
 // Order-book venues return levels; pools return executable quotes at fixed sizes from the same endpoint.
@@ -159,14 +140,14 @@ function VenueBook({ pair, venue }: { pair: Pair; venue: Venue }) {
     : <MarketResult result={ladder}>{data => <PoolLadder data={data} pair={pair} />}</MarketResult>
 }
 
-function TradesPanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
+function TradesPanel({ close, pair, venues }: { close: () => void; pair: Pair; venues: Venue[] }) {
   const paths = venues.map(venue => `${marketEndpoint(pair.id, venue.id)}/trades`)
   const results = useMarkets(paths, readTrades)
   const rows = venues.flatMap((venue, i) => (results[paths[i]]?.data?.data ?? []).map(trade => ({ ...trade, venue })))
     .sort((a, b) => b.source_time_ms - a.source_time_ms).slice(0, 60)
   const many = venues.length > 1
   const failed = venues.flatMap((venue, i) => results[paths[i]]?.error ? [`${venue.name}: ${results[paths[i]].error}`] : [])
-  return <MarketPanel title="Trades">
+  return <Pane onClose={close} title="Trades">
     <p className="text-xs text-muted-foreground">Executed orders reported by {many ? "each venue, newest first" : "the venue"}.
       {venues.some(venue => venue.kind === "pamm") && " pAMM swaps come from one observed block."}
       {venues.some(venue => venue.kind === "amm") && " AMM swaps come from sampled blocks and can have gaps."}</p>
@@ -186,10 +167,10 @@ function TradesPanel({ pair, venues }: { pair: Pair; venues: Venue[] }) {
         </TableRow></TableHeader>
         <TableBody>{rows.map(trade => <TableRow key={`${trade.venue.id}-${trade.id}`} className="font-mono text-xs">
           <TableCell>{time(trade.source_time_ms).slice(0, 19)}</TableCell>
-          {many && <TableCell><span className="flex items-center gap-1.5 font-sans"><Dot pair={pair} id={trade.venue.id} />{trade.venue.name}</span></TableCell>}
+          {many && <TableCell><span className="flex items-center gap-1.5 font-sans"><VenueDot pair={pair} id={trade.venue.id} />{trade.venue.name}</span></TableCell>}
           <TableCell className={trade.side === "buy" ? "text-positive" : "text-danger-text"}>{trade.side}</TableCell>
           <TableCell className="text-right">{number(trade.price)}</TableCell><TableCell className="text-right">{number(trade.size)}</TableCell>
         </TableRow>)}</TableBody>
       </Table> : <p className="text-sm text-muted-foreground">No recent trades.</p>}
-  </MarketPanel>
+  </Pane>
 }

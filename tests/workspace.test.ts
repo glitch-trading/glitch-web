@@ -18,7 +18,16 @@ test("the dock focuses an app's frontmost window or opens the app", () => {
   let state = open(open(empty, "/markets/ETH-USDC", desk), "/markets/BTC-USDC", desk)
   state = launch(open(state, "/data/feeds", desk), "/markets", desk)
   assert.equal(state.focused, 2)
-  assert.equal(href(launch(state, "/data/jobs", desk).windows[3]), "/data/jobs")
+  assert.equal(href(launch(state, "/containers", desk).windows[3]), "/containers")
+})
+
+test("every data page is a tab of one Data window", () => {
+  let state = launch(empty, "/data", desk)
+  assert.deepEqual(state.windows.map(href), ["/data/feeds"])
+  state = follow(state, 1, "/data/jobs", desk)
+  state = launch(open(state, "/markets", desk), "/data", desk)
+  assert.deepEqual(state.windows.map(href), ["/data/jobs", "/markets"])
+  assert.equal(state.focused, 1)
 })
 
 test("links navigate their window, but the editor always opens its own", () => {
@@ -30,6 +39,13 @@ test("links navigate their window, but the editor always opens its own", () => {
   state = follow(state, 2, "/strategies/s1?tab=backtests", desk)
   assert.equal(state.windows.length, 3)
   assert.throws(() => follow(state, 9, "/markets", desk), /unknown window/)
+})
+
+test("a dialog opens its own small window, and the dock never focuses it", () => {
+  let state = follow(open(empty, "/markets/news", desk), 1, "/markets/news/add", desk)
+  assert.deepEqual(state.windows.map(href), ["/markets/news", "/markets/news/add"])
+  assert.deepEqual([state.windows[1].w, state.windows[1].h], [440, 420])
+  assert.equal(launch(state, "/markets/news", desk).focused, 1)
 })
 
 test("legacy paths open at their canonical location and the landing page is refused", () => {

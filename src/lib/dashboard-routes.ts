@@ -43,6 +43,7 @@ export const dataPages = [
 
 export function marketSection(path: string) {
   if (path === "/markets/news") return "News"
+  if (path === "/markets/news/add") return "Add news source"
   if (path === "/markets/companies") return "Companies"
 }
 

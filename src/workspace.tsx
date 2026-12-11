@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import {
-  Archive, ArrowLeft, BookOpen, Building2, ChartCandlestick, Container, Database, FileCode, Gauge, ListChecks,
-  Maximize2, Minimize2, Minus, Newspaper, Radio, Search, X, type LucideIcon,
+  ArrowLeft, BookOpen, Building2, ChartCandlestick, Container, Database, FileCode,
+  Maximize2, Minimize2, Minus, Newspaper, Search, X, type LucideIcon,
 } from "lucide-react"
 import { Command } from "cmdk"
 import { createStrategiesClient, strategyHref, type Strategy } from "@/lib/strategies-api"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { canonicalDashboardLocation } from "@/lib/dashboard-routes"
+import { canonicalDashboardLocation, dataPages } from "@/lib/dashboard-routes"
 import * as ws from "@/lib/workspace"
 import { Page } from "./page"
 
@@ -15,11 +15,7 @@ const DOCK_HEIGHT = 44
 
 const apps: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/strategies", label: "Strategies", icon: FileCode },
-  { href: "/data/feeds", label: "Feeds", icon: Database },
-  { href: "/data/live-sources", label: "Live sources", icon: Radio },
-  { href: "/data/archive", label: "Archive", icon: Archive },
-  { href: "/data/jobs", label: "Jobs", icon: ListChecks },
-  { href: "/data/quality", label: "Quality", icon: Gauge },
+  { href: "/data", label: "Data", icon: Database },
   { href: "/markets", label: "Markets", icon: ChartCandlestick },
   { href: "/markets/news", label: "News", icon: Newspaper },
   { href: "/markets/companies", label: "Companies", icon: Building2 },
@@ -207,6 +203,8 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
       <Command.Group heading="Open" className={groupClass}>
         {apps.map(({ href, label, icon: Icon }) => <Command.Item key={href} value={`open ${label} ${href}`} className={itemClass}
           onSelect={() => run(() => openLocation(href))}><Icon className="size-4" aria-hidden="true" />{label}</Command.Item>)}
+        {dataPages.map(([key, label]) => <Command.Item key={key} value={`open data ${label} /data/${key}`} className={itemClass}
+          onSelect={() => run(() => openLocation(`/data/${key}`))}><Database className="size-4" aria-hidden="true" />Data · {label}</Command.Item>)}
       </Command.Group>
       <Command.Group heading="Strategies" className={groupClass}>
         {error && <p className="px-2 py-1.5 text-xs text-destructive">Strategies did not load: {error}</p>}

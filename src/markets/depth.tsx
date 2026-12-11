@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { type Depth, type Pair } from "./api"
 import { LinePlot, type PlotLine } from "@glitch/charting"
-import { bps, colors, number, statusLabel, time } from "./model"
+import { bps, number, statusLabel, time, venueColor } from "./model"
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 })
 
 export function DepthChart({ data, pair, visible, stale = false }: { data: Depth; pair: Pair; visible: string[]; stale?: boolean }) {
@@ -9,7 +9,7 @@ export function DepthChart({ data, pair, visible, stale = false }: { data: Depth
     const display = (status: Depth["reference"]["status"]) =>
       status === "ok" || (data.captured && status === "stale")
     if (stale || !display(data.reference.status) || !visible.includes(venue.venue) || !display(venue.status)) return []
-    const color = colors[pair.venues.findIndex(item => item.id === venue.venue) % colors.length] ?? colors[0]
+    const color = venueColor(pair, venue.venue)
     return (["bids", "asks"] as const).map(side => ({
       key: `${venue.venue}-${side}`, color, dashed: side === "bids",
       points: [...venue[side]].sort((a, b) => a.offset_bps - b.offset_bps)

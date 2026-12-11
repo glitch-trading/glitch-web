@@ -32,12 +32,10 @@ export function formatLatency(ms?: number | null): string {
 export function formatAge(seconds?: number | null): string {
   if (!measured(seconds)) return "Unavailable"
   const total = Math.floor(seconds)
-  const days = Math.floor(total / 86400)
-  const hours = Math.floor(total / 3600) % 24
-  const minutes = Math.floor(total / 60) % 60
-  if (days) return `${days}d ${hours}h ago`
-  if (hours) return `${hours}h ${minutes}m ago`
-  if (minutes) return `${minutes}m ${total % 60}s ago`
+  // Largest unit only: "30m ago", not "30m 5s ago".
+  if (total >= 86400) return `${Math.floor(total / 86400)}d ago`
+  if (total >= 3600) return `${Math.floor(total / 3600)}h ago`
+  if (total >= 60) return `${Math.floor(total / 60)}m ago`
   return `${total}s ago`
 }
 

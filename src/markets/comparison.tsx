@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { marketPath, type Pair, type Quotes } from "./api"
 import { LinePlot, type PlotLine } from "@glitch/charting"
-import { bps, colors, latestQuote, number, statusLabel, time } from "./model"
+import { bps, latestQuote, number, statusLabel, time, venueColor } from "./model"
 import { MarketLink } from "./shared"
 
 export function QuoteChart({ pair, data, visible, stale, navigate }: {
@@ -11,7 +11,7 @@ export function QuoteChart({ pair, data, visible, stale, navigate }: {
 }) {
   const lines = useMemo(() => stale ? [] : data.venues.flatMap<PlotLine>(series => {
     if (!visible.includes(series.venue)) return []
-    const color = colors[pair.venues.findIndex(item => item.id === series.venue) % colors.length] ?? colors[0]
+    const color = venueColor(pair, series.venue)
     const samples = [...series.samples].sort((a, b) => a.sample_time_ms - b.sample_time_ms)
     return (["bid", "ask"] as const).map(side => ({
       key: `${series.venue}-${side}`, color, dashed: side === "bid",
@@ -46,7 +46,7 @@ export function QuoteChart({ pair, data, visible, stale, navigate }: {
         return <TableRow key={id}>
           <TableCell>
             <div className="flex items-center gap-1">
-              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} aria-hidden />
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: venueColor(pair, id) }} aria-hidden />
               <MarketLink href={marketPath(pair.id, id)} navigate={navigate} variant="link" className="h-auto p-0 text-xs">{pair.venues[index].name}</MarketLink>
               {entry && entry.spread_bps === tightest && <Badge variant="secondary">Tightest</Badge>}
             </div>

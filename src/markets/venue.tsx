@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { marketEndpoint, readStats, type Book, type Ladder, type Pair, type Stats, type Venue } from "./api"
 import { groupBook, number, statusLabel, time } from "./model"
-import { controlStyle, MarketPanel, MarketResult } from "./shared"
+import { controlStyle, MarketResult } from "./shared"
 import { useMarket } from "./use-market"
 
 function Countdown({ at }: { at: number }) {
@@ -24,8 +24,7 @@ const fields: [keyof Stats, string][] = [
 
 export function VenueStats({ pair, venue }: { pair: Pair; venue: Venue }) {
   const stats = useMarket(`${marketEndpoint(pair.id, venue.id)}/stats`, readStats)
-  return <MarketPanel title={`${venue.name} stats`}>
-    <MarketResult result={stats}>{data =>
+  return <MarketResult result={stats}>{data =>
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         {fields.map(([key, label]) => {
           const item = data[key]
@@ -43,7 +42,6 @@ export function VenueStats({ pair, venue }: { pair: Pair; venue: Venue }) {
         })}
       </dl>}
     </MarketResult>
-  </MarketPanel>
 }
 
 export function PoolLadder({ data, pair }: { data: Ladder; pair: Pair }) {
