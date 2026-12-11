@@ -1,4 +1,4 @@
-import type { Level, Quote, VenueKind } from "./api.ts"
+import { marketPath, type Level, type Pair, type Quote, type VenueKind } from "./api.ts"
 
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 10 })
 export const number = (value: number | null | undefined) => value == null ? "—" : decimal.format(value)
@@ -35,4 +35,35 @@ export function groupBook(book: { bids: Level[]; asks: Level[] }, step: number |
 export function latestQuote(quotes: Quote[]) {
   return quotes.reduce<Quote | undefined>((latest, item) =>
     !latest || item.sample_time_ms >= latest.sample_time_ms ? item : latest, undefined)
+}
+
+export const maxVenues = 12
+const defaultVenues = 6
+
+// The venues a market window shows: one from the path, or a list from `?venues=`, in catalog order.
+// Unknown, repeated or too many venues are an error, never silently dropped.
+export function venueSelection(pair: Pair, venue: string | undefined, param: string | null): string[] {
+  const known = pair.venues.map(item => item.id)
+  if (venue !== undefined) {
+    if (!known.includes(venue)) throw new Error(`Unknown venue ${venue}. Available: ${known.join(", ")}.`)
+    return [venue]
+  }
+  if (param === null) return known.slice(0, defaultVenues)
+  const ids = param.split(",")
+  const unknown = ids.filter(id => !known.includes(id))
+  if (unknown.length) throw new Error(`Unknown venue ${unknown.join(", ")}. Available: ${known.join(", ")}.`)
+  if (new Set(ids).size !== ids.length) throw new Error("Each venue can appear once in venues.")
+  if (ids.length < 2 || ids.length > maxVenues) throw new Error(`Compare 2 to ${maxVenues} venues, or open one venue on its own.`)
+  return known.filter(id => ids.includes(id))
+}
+
+export function selectionHref(pair: Pair, ids: string[]) {
+  if (!ids.length) throw new Error("select at least one venue")
+  return ids.length === 1 ? marketPath(pair.id, ids[0]) : `${marketPath(pair.id)}?venues=${ids.join(",")}`
+}
+
+export function venueColor(pair: Pair, id: string) {
+  const index = pair.venues.findIndex(venue => venue.id === id)
+  if (index < 0) throw new Error(`venue ${id} is not in ${pair.id}`)
+  return colors[index % colors.length]
 }

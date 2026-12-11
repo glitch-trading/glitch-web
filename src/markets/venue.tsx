@@ -1,18 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import { useEffect, useMemo, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import {
-  marketEndpoint, readBook, readCandles, readDepth, readLadder, readStats, readTrades,
-  type Book, type Interval, type Ladder, type Pair, type Stats, type Venue,
-} from "./api"
+import { marketEndpoint, readStats, type Book, type Ladder, type Pair, type Stats, type Venue } from "./api"
 import { groupBook, number, statusLabel, time } from "./model"
 import { controlStyle, MarketPanel, MarketResult } from "./shared"
-import { DepthChart } from "./depth"
 import { useMarket } from "./use-market"
 
-const CandleChart = lazy(() => import("@glitch/charting").then(module => ({ default: module.CandleChart })))
-const intervals: Interval[] = ["5m", "15m", "1h", "4h"]
 function Countdown({ at }: { at: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -30,79 +22,31 @@ const fields: [keyof Stats, string][] = [
   ["funding", "Funding"], ["funding_countdown", "Next funding"],
 ]
 
-export function VenueMarket({ pair, venue }: { pair: Pair; venue: Venue }) {
-  const endpoint = marketEndpoint(pair.id, venue.id)
-  const [interval, setIntervalValue] = useState<Interval>("5m")
-  const [averages, setAverages] = useState(false)
-  const stats = useMarket(`${endpoint}/stats`, readStats)
-  const candles = useMarket(`${endpoint}/candles?interval=${interval}`, readCandles, 15000)
-  return <>
-    <MarketPanel title="Market stats">
-      <MarketResult result={stats}>{data =>
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-          {fields.map(([key, label]) => {
-            const item = data[key]
-            return <div key={key} className="min-w-0 rounded-md border p-2.5">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="break-all font-mono text-lg tabular-nums">
-                {item.value === null ? statusLabel[item.status] : key === "funding_countdown"
-                  ? item.status === "stale" ? "Stale" : <Countdown at={item.value} />
-                  : item.unit === "fraction_per_hour" ? `${number(item.value * 100)}%/h` : `${number(item.value)} ${item.unit}`}
-              </dd>
-              {item.source_time_ms !== null && <dd className="text-[11px] text-muted-foreground">
-                {item.status === "stale" && "Stale · "}{time(item.source_time_ms)}
-              </dd>}
-            </div>
-          })}
-        </dl>}
-      </MarketResult>
-    </MarketPanel>
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-      <MarketPanel title={`${pair.label} candles`} actions={<div className="flex flex-wrap gap-1">
-        {intervals.map(value => <Button key={value} size="sm" variant={interval === value ? "secondary" : "ghost"}
-          aria-pressed={interval === value} onClick={() => setIntervalValue(value)}>{value}</Button>)}
-        <Button size="sm" variant={averages ? "secondary" : "outline"} aria-pressed={averages} onClick={() => setAverages(!averages)}>SMA</Button>
-      </div>}>
-        <MarketResult result={candles}>{data => data.length ?
-          <Suspense fallback={<Skeleton className="h-[335px] w-full" />}><CandleChart key={interval} candles={data} interval={interval} averages={averages} /></Suspense>
-          : <p className="text-sm text-muted-foreground">No candles for this interval.</p>}</MarketResult>
-      </MarketPanel>
-      <VenueLiquidity pair={pair} venue={venue} endpoint={endpoint} />
-    </div>
-  </>
-}
-
-function VenueLiquidity({ pair, venue, endpoint }: { pair: Pair; venue: Venue; endpoint: string }) {
-  const [showTrades, setShowTrades] = useState(false)
-  const book = useMarket(!showTrades && venue.kind === "clob" ? `${endpoint}/book` : null, readBook)
-  // Pool quotes come from the venue's liquidity endpoint at executable request sizes.
-  const ladder = useMarket(!showTrades && venue.kind !== "clob" ? `${endpoint}/book` : null, readLadder)
-  const trades = useMarket(showTrades ? `${endpoint}/trades` : null, readTrades)
-  const liquidity = venue.kind === "clob" ? "Order book" : "Quote ladder"
-  return <MarketPanel title={showTrades ? "Recent trades" : liquidity} actions={<div className="flex flex-wrap gap-1">
-    <Button size="sm" variant={showTrades ? "ghost" : "secondary"} aria-pressed={!showTrades} onClick={() => setShowTrades(false)}>{liquidity}</Button>
-    <Button size="sm" variant={showTrades ? "secondary" : "ghost"} aria-pressed={showTrades} onClick={() => setShowTrades(true)}>Trades</Button>
-  </div>}>
-    {showTrades ? <MarketResult result={trades}>{data => <>
-      {venue.kind !== "clob" && <p className="text-xs text-muted-foreground">
-        {venue.kind === "pamm" ? "Swap events from one observed block." : "Swap events from sampled blocks. Coverage can have gaps."}
-      </p>}
-      {data.length ? <Table aria-label="Recent trades">
-        <TableHeader><TableRow><TableHead>Source (UTC)</TableHead><TableHead>Side</TableHead><TableHead>Price ({pair.quote})</TableHead><TableHead>Size ({pair.base})</TableHead></TableRow></TableHeader>
-        <TableBody>{data.slice(-40).reverse().map(trade =>
-          <TableRow key={trade.id} className="font-mono text-xs"><TableCell>{time(trade.source_time_ms).slice(0, 19)}</TableCell>
-            <TableCell>{trade.side}</TableCell><TableCell>{number(trade.price)}</TableCell><TableCell>{number(trade.size)}</TableCell></TableRow>)}</TableBody>
-      </Table> : <p className="text-sm text-muted-foreground">No recent trades.</p>}
-    </>}</MarketResult>
-      : venue.kind === "clob" ? <MarketResult result={book}>{data => <OrderBook book={data} base={pair.base} />}</MarketResult>
-      : <>
-        <MarketResult result={ladder}>{data => <PoolLadder data={data} pair={pair} />}</MarketResult>
-        <PoolDepth pair={pair} venue={venue} />
-      </>}
+export function VenueStats({ pair, venue }: { pair: Pair; venue: Venue }) {
+  const stats = useMarket(`${marketEndpoint(pair.id, venue.id)}/stats`, readStats)
+  return <MarketPanel title={`${venue.name} stats`}>
+    <MarketResult result={stats}>{data =>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+        {fields.map(([key, label]) => {
+          const item = data[key]
+          return <div key={key} className="min-w-0 rounded-md border p-2.5">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="break-all font-mono text-lg tabular-nums">
+              {item.value === null ? statusLabel[item.status] : key === "funding_countdown"
+                ? item.status === "stale" ? "Stale" : <Countdown at={item.value} />
+                : item.unit === "fraction_per_hour" ? `${number(item.value * 100)}%/h` : `${number(item.value)} ${item.unit}`}
+            </dd>
+            {item.source_time_ms !== null && <dd className="text-[11px] text-muted-foreground">
+              {item.status === "stale" && "Stale · "}{time(item.source_time_ms)}
+            </dd>}
+          </div>
+        })}
+      </dl>}
+    </MarketResult>
   </MarketPanel>
 }
 
-function PoolLadder({ data, pair }: { data: Ladder; pair: Pair }) {
+export function PoolLadder({ data, pair }: { data: Ladder; pair: Pair }) {
   const showGas = data.quotes.some(level => level.gasUnits !== null)
   return <>
     {data.reserves && <dl className="flex flex-wrap gap-x-6 gap-y-2 text-xs" aria-label="Constant-product reserves">
@@ -139,15 +83,7 @@ function PoolLadder({ data, pair }: { data: Ladder; pair: Pair }) {
   </>
 }
 
-function PoolDepth({ pair, venue }: { pair: Pair; venue: Venue }) {
-  const depth = useMarket(`${marketEndpoint(pair.id)}/depth`, readDepth)
-  return <div className="space-y-2 border-t pt-3">
-    <h3 className="text-sm font-medium">Pool depth</h3>
-    <MarketResult result={depth}>{(data, stale) => <DepthChart data={data} pair={pair} visible={[venue.id]} stale={stale} />}</MarketResult>
-  </div>
-}
-
-function OrderBook({ book, base }: { book: Book; base: string }) {
+export function OrderBook({ book, base }: { book: Book; base: string }) {
   const [group, setGroup] = useState("raw")
   const { bids, asks } = useMemo(() => groupBook(book, group === "raw" ? null : Number(group)), [book, group])
   const bidShare = (book.imbalance + 1) / 2

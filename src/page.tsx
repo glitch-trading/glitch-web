@@ -1,25 +1,19 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { CircleAlert } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { createFeedsClient, type DatasetDetail, type FeedDetail as Detail, type FeedList, type FeedSummary, type HealthEntry, type Job } from "@/lib/feeds-api"
 import { formatAge, isActiveJob } from "@/lib/feed-format"
 import { pollFeedRequests } from "@/lib/feed-polling"
 import { AddFeed } from "./add-feed"
 import { ArchivePage } from "./archive-page"
 import { FeedsPage } from "./feeds-page"
-import { canonicalDashboardLocation, containerRoute, dataPages, jobHref, marketSection, selectedJobId } from "@/lib/dashboard-routes"
+import { containerRoute, dataPages, jobHref, marketSection, selectedJobId } from "@/lib/dashboard-routes"
 import { marketRoute } from "@/markets/api"
 import { strategyPath } from "@/lib/strategies-api"
 import { JobsPage } from "./jobs-page"
 
-import { DashboardSidebar } from "./dashboard-sidebar"
 import { AssetClassFilter } from "./asset-class-filter"
 import { matchesAssetClass, type AssetClassSelection } from "@/lib/asset-class"
 
@@ -33,14 +27,6 @@ const LabPage = lazy(() => import("./lab-page").then(module => ({ default: modul
 const FeedDetail = lazy(() => import("./feed-detail").then(module => ({ default: module.FeedDetail })))
 const api = createFeedsClient()
 const StudyPage = lazy(() => import("./study-page").then(module => ({ default: module.StudyPage })))
-function readLocation() {
-  const href = canonicalDashboardLocation(window.location.pathname, window.location.search)
-  if (href !== window.location.pathname + window.location.search) {
-    window.history.replaceState(null, "", href + window.location.hash)
-  }
-  return href
-}
-
 function message(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
@@ -61,8 +47,10 @@ interface Snapshot extends FeedList {
   errors: string[]
 }
 
-export default function App() {
-  const [location, setLocation] = useState(readLocation)
+// One dashboard page at a location. Each workspace window renders its own Page with its own history.
+export function Page({ location, navigate, onTitle }: {
+  location: string; navigate: (href: string) => void; onTitle: (title: string) => void
+}) {
   const [path, search] = location.split("?")
   const params = new URLSearchParams(search)
   const [assetClass, setAssetClass] = useState<AssetClassSelection>("all")
@@ -90,17 +78,12 @@ export default function App() {
   const archive = dataTab === "archive"
   const mode = jobsPage ? "Jobs" : archive ? "Archive" : "Feeds"
   const dataTitle = dataPages.find(([key]) => key === dataTab)?.[1] ?? "Feeds"
-  const title = system ? "Containers" : strategy !== undefined || study ? "Strategies"
+  const editor = strategy && params.get("tab") === "editor"
+  const title = editor ? "Editor" : system ? "Containers" : strategy !== undefined || study ? "Strategies"
     : companies ? "Companies" : marketPlaceholder ?? (marketPage ? "Markets" : dataTitle)
-  const active = system ? "/containers" : strategy !== undefined || study ? "/strategies"
-    : companies ? "/markets/companies" : marketPage ? (marketPlaceholder ? path : "/markets") : `/data/${dataTab}`
   const snapshot = loaded?.mode === mode ? loaded : null
 
-  useEffect(() => {
-    const onPop = () => setLocation(readLocation())
-    window.addEventListener("popstate", onPop)
-    return () => window.removeEventListener("popstate", onPop)
-  }, [])
+  useEffect(() => onTitle(title), [title, onTitle])
 
   useEffect(() => {
     if (title === "Containers" || study || strategy !== undefined || liveSources || quality || marketPage) return
@@ -141,11 +124,6 @@ export default function App() {
     }, error => setLoadError(message(error)))
   }, [period, id, path, archive, mode, revision, study, strategy, liveSources, quality, marketPage, title])
 
-  function navigate(href: string) {
-    window.history.pushState(null, "", href)
-    setLocation(readLocation())
-  }
-
   async function mutate(key: string, operation: () => Promise<{ message: string; jobId: number }>) {
     setPending(key)
     setActionError(null)
@@ -167,32 +145,20 @@ export default function App() {
 
   const stalled = snapshot?.health.filter(feed => feed.follow_state === "stalled") ?? []
 
+  // The editor fills its window: Python and blocks side by side, no page chrome.
+  if (editor) return <div className="h-full min-h-0"><Suspense fallback={<Skeleton className="h-64 w-full" />}>
+    <StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} />
+  </Suspense></div>
+
   return (
-    <TooltipProvider>
-      <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
-        <DashboardSidebar active={active} navigate={navigate} />
-        <SidebarInset className="grid-bg min-w-0">
-          <header className="flex min-h-12 flex-wrap items-center gap-2 border-b px-4 py-2">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-            <Breadcrumb><BreadcrumbList><BreadcrumbItem><BreadcrumbPage>{title}</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <span data-dashboard-host className="hidden text-xs text-muted-foreground sm:inline">{window.location.host}</span>
-              {!system && <><Badge variant="outline">{study || liveSources || quality || marketPage || companies || strategy !== undefined ? "Research only" : loadError || snapshot?.errors.length ? "API error" : stalled.length ? "Stalled feeds" : snapshot ? "Research only" : "Loading"}</Badge>
-              <Badge variant="outline">Live eligibility: false</Badge></>}
-            </div>
-          </header>
-          <section className="grid min-w-0 gap-4 p-3 sm:p-5" aria-labelledby="page-title">
-            <div>
-              <h1 id="page-title" className="text-2xl font-semibold tracking-tight">{title}</h1>
-              <span className="bar-accent mt-2 h-[3px] w-16 bg-primary" aria-hidden="true" />
-            </div>
+    <div className="min-w-0">
+          <section className="grid min-w-0 gap-4 p-3 sm:p-4">
             {system ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={system} navigate={navigate} /></Suspense>
               : study ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StudyPage key={study} id={study} params={params} navigate={navigate} /></Suspense>
-              : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} /></Suspense>
+              : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} /></Suspense>
               : companies ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><CompaniesPage key={path} id={companies[1] ?? null} /></Suspense>
               : marketPlaceholder === "News" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><NewsPage params={params} navigate={navigate} /></Suspense>
-              : markets ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><MarketsPage route={markets} navigate={navigate} /></Suspense>
+              : markets ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><MarketsPage route={markets} params={params} navigate={navigate} /></Suspense>
               : liveSources ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><LiveSourcesPage /></Suspense>
               : quality ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><LabPage path="/series-quality" /></Suspense> : <>
             {snapshot && !jobsPage && <AssetClassFilter value={assetClass} onChange={setAssetClass} />}
@@ -256,8 +222,6 @@ export default function App() {
               navigate("/data/feeds")
               refresh(value => value + 1)
             }} /></Suspense>}
-        </SidebarInset>
-      </SidebarProvider>
-    </TooltipProvider>
+    </div>
   )
 }

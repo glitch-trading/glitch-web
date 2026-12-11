@@ -29,3 +29,32 @@ export function useMarket<T>(
   }, [path, read, interval])
   return path && result?.path === path ? result.value : { data: null, error: null }
 }
+
+// Several venues polled together, for panels that draw them in one chart or one table.
+// One failed venue is reported on its own and never hides the others.
+export function useMarkets<T>(
+  paths: string[], read: (path: string, signal: AbortSignal) => Promise<T>, interval = 5000,
+): Record<string, Result<T>> {
+  const key = paths.join("\n")
+  const [result, setResult] = useState<{ key: string; value: Record<string, Result<T>> }>()
+  useEffect(() => {
+    if (!key) return
+    const requestPaths = key.split("\n")
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+      const settled = await Promise.allSettled(requestPaths.map(path => read(path, signal)))
+      if (controller.signal.aborted) return
+      setResult({
+        key, value: Object.fromEntries(settled.map((outcome, i) => [requestPaths[i], outcome.status === "fulfilled"
+          ? { data: outcome.value, error: null }
+          : { data: null, error: outcome.reason instanceof Error ? outcome.reason.message : "Market data request failed." }])),
+      })
+      timer = setTimeout(poll, interval)
+    }
+    void poll()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [key, read, interval])
+  return result?.key === key ? result.value : {}
+}

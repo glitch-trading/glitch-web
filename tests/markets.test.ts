@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getCatalog, marketEndpoint, marketRoute, parseCandles, readBook, readDepth, readLadder, readQuotes } from "../src/markets/api.ts"
 import { limitPlot, rollingAverage } from "@glitch/charting"
-import { groupBook, latestQuote } from "../src/markets/model.ts"
+import { groupBook, latestQuote, selectionHref, venueSelection } from "../src/markets/model.ts"
 
 test("market direct links are bounded to catalog, pair and optional venue", () => {
   assert.deepEqual(marketRoute("/markets"), {})
@@ -124,12 +124,17 @@ test("catalog accepts explicit classes and rejects unknown classes", async t => 
     id: "hyperliquid", kind: "clob", symbol: "xyz:GOLD", instrument: "perpetual", native_quote_currency: "USD",
     archives: ["hl-xyz-gold-1h"],
   }] }
-  const cases = [market, { ...market, class: "other" }]
+  const live = { ...market, venues: [{ ...market.venues[0], live: true }] }
+  const cases = [market, live, { ...market, class: "other" }, { ...market, venues: [{ ...market.venues[0], live: "yes" }] }]
   t.mock.method(globalThis, "fetch", async () => Response.json({ mock: false, markets: [cases.shift()] }))
   const read = () => getCatalog("/api/markets", new AbortController().signal)
   const [pair] = (await read()).pairs
   assert.equal(pair.class, "rwa")
   assert.deepEqual(pair.venues[0].archives, ["hl-xyz-gold-1h"])
+  assert.equal(pair.venues[0].live, undefined)
+  // A recorded venue keeps its archives and is still live.
+  assert.equal((await read()).pairs[0].venues[0].live, true)
+  await assert.rejects(read, /Invalid market data response/)
   await assert.rejects(read, /Invalid market data response/)
 })
 
@@ -155,4 +160,19 @@ test("captured depth retains stale evidence and decimal reserves below display p
   assert.equal(depth.data?.venues[0].bids[0].offset_bps, -1e-7)
   const ladder = await readLadder("/api/markets/ETH-USDC/venues/captured-pool/book", signal)
   assert.equal(ladder.data?.reserves?.base, 1e-18)
+})
+
+test("venue selection comes from the path or the venues list, in catalog order, and rejects bad lists", () => {
+  const venue = (id: string) => ({ id, name: id, kind: "clob" as const, symbol: id, instrument: "spot", nativeQuote: "USD" })
+  const pair = { id: "BTC-USD", label: "BTC/USD", class: "crypto" as const, base: "BTC", quote: "USD", venues: ["a", "b", "c"].map(venue) }
+  assert.deepEqual(venueSelection(pair, "b", null), ["b"])
+  assert.deepEqual(venueSelection(pair, undefined, null), ["a", "b", "c"])
+  assert.deepEqual(venueSelection(pair, undefined, "c,a"), ["a", "c"])
+  assert.throws(() => venueSelection(pair, "z", null), /Unknown venue z/)
+  assert.throws(() => venueSelection(pair, undefined, "a,z"), /Unknown venue z\. Available: a, b, c/)
+  assert.throws(() => venueSelection(pair, undefined, "a,a"), /once/)
+  assert.throws(() => venueSelection(pair, undefined, "a"), /Compare 2 to 12/)
+  assert.equal(selectionHref(pair, ["b"]), "/markets/BTC-USD/b")
+  assert.equal(selectionHref(pair, ["a", "c"]), "/markets/BTC-USD?venues=a,c")
+  assert.throws(() => selectionHref(pair, []), /at least one/)
 })
