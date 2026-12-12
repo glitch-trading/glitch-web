@@ -128,6 +128,7 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
   const [selected, setSelected] = useState<string | null>(null)
   const [tab, setTab] = useState<"inspector" | "python">("inspector")
   const [showCandles, setShowCandles] = useState(false)
+  const [candleFeed, setCandleFeed] = useState("")
   const next = useRef(Math.max(0, ...graph.nodes.map(node => Number(node.id.replace(/^n/, "")) || 0)) + 1)
   const report = useRef({ onChange, onIssues })
   const flow = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null)
@@ -181,7 +182,7 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
       showPython={() => { setTab("python"); setShowCandles(false) }}
       showCandles={showCandles} toggleCandles={() => setShowCandles(value => !value)}
       onSave={onSave} onBacktest={onBacktest} />
-    {showCandles && <BlockMarketChart />}
+    {showCandles && <BlockMarketChart selected={candleFeed} onSelect={setCandleFeed} />}
     <div className={showCandles ? "hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden @3xl:flex-row"}>
       <NodePalette disabled={readOnly} onAdd={add} />
       <div className="relative min-h-48 flex-1 bg-(--color-bg)" role="region" aria-label="Block canvas">

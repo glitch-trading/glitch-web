@@ -1,13 +1,10 @@
-import { lazy, Suspense, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getCatalog, marketEndpoint, readCandles } from "@/markets/api"
+import { MarketCandleChart } from "@/markets/candle-chart"
 import { controlStyle, MarketNotice, MarketResult } from "@/markets/shared"
 import { useMarket } from "@/markets/use-market"
 
-const CandleChart = lazy(() => import("@glitch/charting").then(module => ({ default: module.CandleChart })))
-
-export function BlockMarketChart() {
-  const [selected, setSelected] = useState("")
+export function BlockMarketChart({ selected, onSelect }: { selected: string; onSelect: (path: string) => void }) {
   const catalog = useMarket("/api/markets", getCatalog, 15000)
   const feeds = catalog.data?.pairs.flatMap(pair => pair.venues.filter(venue => !venue.archives || venue.live).map(venue => ({
     path: `${marketEndpoint(pair.id, venue.id)}/candles?interval=1h`,
@@ -22,15 +19,13 @@ export function BlockMarketChart() {
       : !feeds.length ? <p className="text-sm text-muted-foreground">No market candle feeds are available.</p>
       : <label className="grid w-fit max-w-full gap-1 text-sm">
         Hourly market feed
-        <select className={controlStyle} value={feed?.path ?? ""} onChange={event => setSelected(event.target.value)}>
+        <select className={controlStyle} value={feed?.path ?? ""} onChange={event => onSelect(event.target.value)}>
           <option value="">Select a feed</option>
           {feeds.map(({ path, label }) => <option key={path} value={path}>{label}</option>)}
         </select>
       </label>}
     {feed && <MarketResult result={candles}>{data => data.length
-      ? <Suspense fallback={<Skeleton className="h-[335px] w-full" aria-label="Loading candle chart" />}>
-        <CandleChart key={feed.path} candles={data} interval="1h" averages={false} />
-      </Suspense>
+      ? <MarketCandleChart key={feed.path} candles={data} interval="1h" averages={false} />
       : <p className="text-sm text-muted-foreground">No hourly candles for this feed.</p>}
     </MarketResult>}
   </section>

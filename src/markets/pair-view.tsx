@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { LinePlot, type PlotLine } from "@glitch/charting"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -7,6 +7,7 @@ import {
   marketEndpoint, readBook, readCandles, readDepth, readLadder, readQuotes, readTrades,
   type Interval, type Pair, type Venue,
 } from "./api"
+import { MarketCandleChart } from "./candle-chart"
 import { QuoteChart } from "./comparison"
 import { DepthChart } from "./depth"
 import { number, statusLabel, time, venueColor, type Selection } from "./model"
@@ -17,7 +18,6 @@ import { VenueDot } from "./toolbar"
 import { useMarket, useMarkets } from "./use-market"
 import { OrderBook, PoolLadder, VenueStats } from "./venue"
 
-const CandleChart = lazy(() => import("@glitch/charting").then(module => ({ default: module.CandleChart })))
 const intervals: Interval[] = ["5m", "15m", "1h", "4h"]
 
 export function PairView({ pair, selection, assumption, navigate, layout }: {
@@ -62,7 +62,7 @@ function PricePanel({ close, pair, venues }: { close: () => void; pair: Pair; ve
     {single && <Button size="sm" variant={averages ? "secondary" : "outline"} aria-pressed={averages} onClick={() => setAverages(!averages)}>SMA</Button>}
   </div>}>
     {single && <MarketResult result={results[paths[0]] ?? { data: null, error: null }}>{data => data.length
-      ? <Suspense fallback={<Skeleton className="h-[335px] w-full" />}><CandleChart key={interval} candles={data} interval={interval} averages={averages} /></Suspense>
+      ? <MarketCandleChart key={interval} candles={data} interval={interval} averages={averages} />
       : <p className="text-sm text-muted-foreground">No candles for this interval.</p>}</MarketResult>}
     {single && single.kind !== "clob" && !results[paths[0]]?.data?.data?.length && <p className="text-sm text-muted-foreground">This pool has no swap candles for this interval: see the quotes and depth below.</p>}
     {!single && (loading ? <Skeleton className="h-72 w-full" aria-label="Loading candles" /> : <>
