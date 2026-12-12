@@ -6,6 +6,7 @@ import {
 import { Check, Copy, FlaskConical, Plus, Save, Trash2 } from "lucide-react"
 import "@xyflow/react/dist/style.css"
 import "./block-builder.css"
+import { BlockMarketChart } from "@/block-market-chart"
 import {
   COMPARATORS, FIELDS, INDICATORS, MAX_BARS, compileGraph, dataProblem, label, output, slots,
   type BlockData, type BlockGraph, type BlockKind, type Slot,
@@ -126,6 +127,7 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges)
   const [selected, setSelected] = useState<string | null>(null)
   const [tab, setTab] = useState<"inspector" | "python">("inspector")
+  const [showCandles, setShowCandles] = useState(false)
   const next = useRef(Math.max(0, ...graph.nodes.map(node => Number(node.id.replace(/^n/, "")) || 0)) + 1)
   const report = useRef({ onChange, onIssues })
   const flow = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null)
@@ -175,9 +177,12 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
   const active = selected ? byId.get(selected) : undefined
 
   return <div className="@container block-builder flex h-full min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-xl border">
-    <TopBar name={name} setName={setName} readOnly={readOnly} issues={issues} showPython={() => setTab("python")}
+    <TopBar name={name} setName={setName} readOnly={readOnly} issues={issues}
+      showPython={() => { setTab("python"); setShowCandles(false) }}
+      showCandles={showCandles} toggleCandles={() => setShowCandles(value => !value)}
       onSave={onSave} onBacktest={onBacktest} />
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden @3xl:flex-row">
+    {showCandles && <BlockMarketChart />}
+    <div className={showCandles ? "hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden @3xl:flex-row"}>
       <NodePalette disabled={readOnly} onAdd={add} />
       <div className="relative min-h-48 flex-1 bg-(--color-bg)" role="region" aria-label="Block canvas">
         <ReactFlow<FlowNode, Edge> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.15 }}
@@ -206,8 +211,9 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
   </div>
 }
 
-function TopBar({ name, setName, readOnly, issues, showPython, onSave, onBacktest }: {
+function TopBar({ name, setName, readOnly, issues, showPython, showCandles, toggleCandles, onSave, onBacktest }: {
   name: string; setName: (name: string) => void; readOnly: boolean; issues: string[]; showPython: () => void
+  showCandles: boolean; toggleCandles: () => void
   onSave?: (() => void) | null; onBacktest?: () => void
 }) {
   return <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-(--color-surface) px-6 py-3">
@@ -221,6 +227,10 @@ function TopBar({ name, setName, readOnly, issues, showPython, onSave, onBacktes
       </div>
     </div>
     <div className="flex items-center gap-2">
+      <button type="button" aria-pressed={showCandles} onClick={toggleCandles}
+        className="rounded-md bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium text-(--color-text) aria-pressed:bg-(--color-accent)">
+        Market candles
+      </button>
       <span role="status"><button type="button" onClick={showPython}
         className={`text-xs ${issues.length ? "text-(--color-danger)" : "text-(--color-success)"}`}>
         {issues.length ? `${issues.length} block ${issues.length === 1 ? "problem" : "problems"}` : "Python up to date"}
