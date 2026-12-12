@@ -66,7 +66,7 @@ function PricePanel({ close, pair, venues }: { close: () => void; pair: Pair; ve
     {single && <MarketResult result={results[paths[0]] ?? { data: null, error: null }}>{data => data.length
       ? <Suspense fallback={<Skeleton className="h-[335px] w-full" />}><CandleChart key={interval} candles={data} interval={interval} averages={averages} /></Suspense>
       : <p className="text-sm text-muted-foreground">No candles for this interval.</p>}</MarketResult>}
-    {single && single.kind !== "clob" && <p className="text-sm text-muted-foreground">Pools report quotes, not candles: see the quotes and depth below.</p>}
+    {single && single.kind !== "clob" && !results[paths[0]]?.data?.data?.length && <p className="text-sm text-muted-foreground">This pool has no swap candles for this interval: see the quotes and depth below.</p>}
     {!single && (loading ? <Skeleton className="h-72 w-full" aria-label="Loading candles" /> : <>
         {lines.length ? <LinePlot label={`Close price in ${pair.quote} by venue`} lines={lines}
           xLabel={value => time(value).slice(11, 16)} yLabel={value => number(Number(value.toPrecision(8)))} />

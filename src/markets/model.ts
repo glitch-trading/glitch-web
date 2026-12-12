@@ -88,7 +88,7 @@ export function selectionHref(pair: Pair, type: string, ids: string[]) {
 }
 
 // Venues take their company colour, so Binance reads yellow on every chart. Values live in index.css.
-const brands = ["binance", "bitget", "bybit", "coinbase", "hyperliquid", "kraken", "okx", "uniswap"]
+const brands = ["binance", "bitget", "bybit", "coinbase", "hyperliquid", "kraken", "okx", "sushiswap", "uniswap"]
 export function brandOf(id: string) {
   const brand = id.split("-")[0]
   return brands.includes(brand) ? brand : null

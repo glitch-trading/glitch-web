@@ -7,7 +7,7 @@ import { useMarket } from "@/markets/use-market"
 import { readLiveSources, type Source } from "@/lib/live-sources-api"
 
 const venueNames: Record<string, string> = {
-  binance: "Binance", bitget: "Bitget", coinbase: "Coinbase", hyperliquid: "Hyperliquid",
+  binance: "Binance", bitget: "Bitget", coinbase: "Coinbase", ethereum: "Ethereum pools", hyperliquid: "Hyperliquid",
 }
 
 const stateLabels: Record<Source["state"], string> = {
@@ -17,6 +17,10 @@ const stateLabels: Record<Source["state"], string> = {
 const reasonLabels: Record<string, string> = {
   http_418: "IP banned by venue (HTTP 418)", http_429: "Rate limited (HTTP 429)",
   http_451: "Unavailable in this region (HTTP 451)", stream_error: "Recorder failed; see server log",
+  pool_mismatch: "Pool failed on-chain verification", rpc_configuration: "RPC rejected the configured chain or request",
+  rpc_rate_limited: "RPC rate limited (HTTP 429); backing off", rpc_unreachable: "RPC unreachable; retrying",
+  rpc_error: "RPC returned an error; retrying", rpc_invalid_response: "RPC returned an invalid response; retrying",
+  rpc_reverted: "RPC call reverted; retrying",
 }
 
 function lastMessage(ms: number | null): string {
@@ -28,6 +32,7 @@ function Activity({ source }: { source: Source }) {
   const live = source.streams.filter(stream => stream.state === "live").length
   return <div className="mt-1 space-y-0.5 text-xs text-muted-foreground tabular-nums">
     {source.blocked_reason && <div>{reasonLabels[source.blocked_reason] ?? source.blocked_reason}</div>}
+    {source.last_error && <div>{reasonLabels[source.last_error] ?? source.last_error}</div>}
     <div>{live}/{source.instruments.length} streams live · {lastMessage(source.last_message_ms)}</div>
     <div>
       {source.latency_ms === null ? "latency —" : `${source.latency_ms} ms latency`}

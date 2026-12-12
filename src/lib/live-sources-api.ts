@@ -3,6 +3,8 @@ const streamStates = ["connecting", "live", "reconnecting", "blocked", "stopped"
 
 type Counters = {
   blocked_reason: string | null
+  // Why a polled source is reconnecting, such as an RPC rate limit. Absent for WebSocket-only servers.
+  last_error?: string | null
   last_message_ms: number | null
   latency_ms: number | null
   reconnect_count: number
@@ -48,6 +50,8 @@ function hasCounters(row: Record<string, unknown>): boolean {
   return (row.state === "blocked"
     ? typeof row.blocked_reason === "string" && row.blocked_reason.length > 0
     : row.blocked_reason === null)
+    && (row.last_error === undefined || row.last_error === null
+      || (typeof row.last_error === "string" && row.last_error.length > 0))
     && nullableInteger(row.last_message_ms) && nullableInteger(row.latency_ms)
     && count(row.reconnect_count) && count(row.gap_count)
 }

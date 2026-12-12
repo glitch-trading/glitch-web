@@ -3,7 +3,7 @@ import { test } from "node:test"
 import { getCatalog, marketEndpoint, marketRoute, parseCandles, readBook, readDepth, readLadder, readQuotes } from "../src/markets/api.ts"
 import { limitPlot, rollingAverage } from "@glitch/charting"
 import { movePane } from "../src/markets/panes-state.ts"
-import { groupBook, latestQuote, marketTypes, selectionHref, venueColor, venueSelection } from "../src/markets/model.ts"
+import { brandOf, groupBook, latestQuote, marketTypes, selectionHref, venueColor, venueSelection } from "../src/markets/model.ts"
 
 test("market direct links are bounded to catalog, pair and optional venue", () => {
   assert.deepEqual(marketRoute("/markets"), {})
@@ -185,6 +185,8 @@ test("venues compare within one market type, from the path or a type and venues 
   // Company colours, with the palette only for venues that have no brand colour.
   assert.equal(venueColor(pair, "binance-usdc"), "var(--venue-binance)")
   assert.throws(() => venueColor(pair, "kraken"), /not in BTC-USD/)
+  // Recorded Ethereum pools are named by protocol, then fee tier.
+  assert.deepEqual(["uniswap-v3-5bps", "sushiswap"].map(brandOf), ["uniswap", "sushiswap"])
 })
 
 test("a dragged panel takes the target's place and rejects unknown panels", () => {
