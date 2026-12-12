@@ -18,7 +18,15 @@ test("the dock focuses an app's frontmost window or opens the app", () => {
   let state = open(open(empty, "/markets/ETH-USDC", desk), "/markets/BTC-USDC", desk)
   state = launch(open(state, "/data/feeds", desk), "/markets", desk)
   assert.equal(state.focused, 2)
-  assert.equal(href(launch(state, "/containers", desk).windows[3]), "/containers")
+  assert.equal(href(launch(state, "/services", desk).windows[3]), "/services")
+})
+
+test("container pages are tabs of the Services window", () => {
+  let state = launch(empty, "/services", desk)
+  state = follow(state, 1, "/containers/lab.worker-1/logs", desk)
+  state = launch(open(state, "/markets", desk), "/services", desk)
+  assert.deepEqual(state.windows.map(href), ["/containers/lab.worker-1/logs", "/markets"])
+  assert.equal(state.focused, 1)
 })
 
 test("every data page is a tab of one Data window", () => {
@@ -96,7 +104,7 @@ test("windows scale with the screen and stay on it", () => {
 })
 
 test("stored layouts round-trip and malformed ones are rejected", () => {
-  const state = open(open(empty, "/strategies", desk), "/containers", desk)
+  const state = open(open(empty, "/strategies", desk), "/services", desk)
   assert.deepEqual(parse(serialize(state)), state)
   const stored = JSON.parse(serialize(state))
   assert.throws(() => parse(JSON.stringify({ ...stored, extra: 1 })), /unknown workspace fields: extra/)

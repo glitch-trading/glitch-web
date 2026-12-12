@@ -28,7 +28,7 @@ export function appOf(location: string) {
   // A dialog is not its parent app's window, so the dock never focuses a form instead of the app.
   if (Object.hasOwn(dialogs, path)) return path
   if (path.startsWith("/strategies")) return "/strategies"
-  if (path.startsWith("/containers")) return "/containers"
+  if (path.startsWith("/services") || path.startsWith("/containers")) return "/services"
   if (path.startsWith("/markets/news")) return "/markets/news"
   if (path.startsWith("/markets/companies")) return "/markets/companies"
   if (path.startsWith("/markets")) return "/markets"

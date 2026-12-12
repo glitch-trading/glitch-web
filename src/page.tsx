@@ -9,7 +9,7 @@ import { pollFeedRequests } from "@/lib/feed-polling"
 import { AddFeed } from "./add-feed"
 import { ArchivePage } from "./archive-page"
 import { FeedsPage } from "./feeds-page"
-import { containerRoute, dataPages, jobHref, marketSection, selectedJobId } from "@/lib/dashboard-routes"
+import { dataPages, jobHref, marketSection, selectedJobId, servicePages, servicesRoute } from "@/lib/dashboard-routes"
 import { marketRoute } from "@/markets/api"
 import { strategyPath } from "@/lib/strategies-api"
 import { JobsPage } from "./jobs-page"
@@ -23,6 +23,7 @@ const AddNewsSource = lazy(() => import("./markets/news-page").then(module => ({
 const LiveSourcesPage = lazy(() => import("./live-sources-page").then(module => ({ default: module.LiveSourcesPage })))
 const MarketsPage = lazy(() => import("./markets/markets-page").then(module => ({ default: module.MarketsPage })))
 const SystemPage = lazy(() => import("./system-page").then(module => ({ default: module.SystemPage })))
+const ServicesPage = lazy(() => import("./services-page").then(module => ({ default: module.ServicesPage })))
 const StrategiesPage = lazy(() => import("./strategies-page").then(module => ({ default: module.StrategiesPage })))
 const LabPage = lazy(() => import("./lab-page").then(module => ({ default: module.LabPage })))
 const FeedDetail = lazy(() => import("./feed-detail").then(module => ({ default: module.FeedDetail })))
@@ -46,6 +47,16 @@ interface Snapshot extends FeedList {
   cancelRunning: boolean
   health: HealthEntry[]
   errors: string[]
+}
+
+function WindowTabs({ label, active, tabs, navigate }: {
+  label: string; active: string; tabs: readonly (readonly [string, string, string])[]; navigate: (href: string) => void
+}) {
+  return <nav aria-label={label} className="-mx-3 -mt-3 flex flex-wrap gap-x-1 border-b px-3 sm:-mx-4 sm:-mt-4 sm:px-4">
+    {tabs.map(([key, tabLabel, href]) => <button key={key} type="button" aria-current={active === key ? "page" : undefined}
+      onClick={() => navigate(href)}
+      className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm ${active === key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{tabLabel}</button>)}
+  </nav>
 }
 
 // One dashboard page at a location. Each workspace window renders its own Page with its own history.
@@ -73,21 +84,21 @@ export function Page({ location, navigate, onTitle }: {
   const jobsPage = dataTab === "jobs"
   const liveSources = path === "/data/live-sources"
   const quality = dataTab === "quality" && path === "/data/quality"
-  const system = containerRoute(path)
+  const services = servicesRoute(path)
   const study = /^\/strategies\/lab\/([1-9]\d{0,18}|ledger|maker-competition)$/.exec(path)?.[1]
   const strategy = strategyPath(path)
   const archive = dataTab === "archive"
   const mode = jobsPage ? "Jobs" : archive ? "Archive" : "Feeds"
   const dataTitle = dataPages.find(([key]) => key === dataTab)?.[1] ?? "Feeds"
   const editor = strategy && params.get("tab") === "editor"
-  const title = editor ? "Editor" : system ? "Containers" : strategy !== undefined || study ? "Strategies"
+  const title = editor ? "Editor" : services ? "Services" : strategy !== undefined || study ? "Strategies"
     : companies ? "Companies" : marketPlaceholder ?? (marketPage ? "Markets" : `Data · ${dataTitle}`)
   const snapshot = loaded?.mode === mode ? loaded : null
 
   useEffect(() => onTitle(title), [title, onTitle])
 
   useEffect(() => {
-    if (title === "Containers" || study || strategy !== undefined || liveSources || quality || marketPage) return
+    if (title === "Services" || study || strategy !== undefined || liveSources || quality || marketPage) return
     return pollFeedRequests(async signal => {
       const [archiveResult, liveResult, jobs, health, detail] = await Promise.allSettled([
         archive ? api.list(period) : Promise.resolve(null),
@@ -155,12 +166,10 @@ export function Page({ location, navigate, onTitle }: {
     <div className="min-w-0">
           <section className="grid min-w-0 gap-4 p-3 sm:p-4">
             {/* Tabs wrap instead of scrolling: a scrolling tab bar hides tabs and shows a stray scrollbar. */}
-            {path.startsWith("/data/") && <nav aria-label="Data" className="-mx-3 -mt-3 flex flex-wrap gap-x-1 border-b px-3 sm:-mx-4 sm:-mt-4 sm:px-4">
-              {dataPages.map(([key, label]) => <button key={key} type="button" aria-current={dataTab === key ? "page" : undefined}
-                onClick={() => navigate(`/data/${key}`)}
-                className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm ${dataTab === key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
-            </nav>}
-            {system ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={system} navigate={navigate} /></Suspense>
+            {path.startsWith("/data/") ? <WindowTabs label="Data" active={dataTab} navigate={navigate} tabs={dataPages.map(([key, label]) => [key, label, `/data/${key}`])} />
+              : services && <WindowTabs label="Services" active={services.tab} navigate={navigate} tabs={servicePages} />}
+            {services?.tab === "containers" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={services.container} navigate={navigate} /></Suspense>
+              : services ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><ServicesPage navigate={navigate} /></Suspense>
               : study ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StudyPage key={study} id={study} params={params} navigate={navigate} /></Suspense>
               : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} /></Suspense>
               : companies ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><CompaniesPage key={path} id={companies[1] ?? null} /></Suspense>

@@ -37,6 +37,15 @@ export function containerRoute(path: string) {
   if (match) return { name: match[1], tab: match[2] ?? "overview" }
 }
 
+// Services and the container pages are tabs of one Services window. Container paths keep their old URLs.
+export const servicePages = [["services", "Services", "/services"], ["containers", "Containers", "/containers"]] as const
+
+export function servicesRoute(path: string) {
+  if (path === "/services") return { tab: "services" } as const
+  const container = containerRoute(path)
+  if (container) return { tab: "containers", container } as const
+}
+
 export const dataPages = [
   ["feeds", "Feeds"], ["live-sources", "Live sources"], ["archive", "Archive"], ["jobs", "Jobs"], ["quality", "Quality"],
 ] as const

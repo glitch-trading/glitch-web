@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import {
   ArrowLeft, BookOpen, Building2, ChartCandlestick, Container, Database, FileCode,
-  Maximize2, Minimize2, Minus, Newspaper, Search, X, type LucideIcon,
+  Maximize2, Minimize2, Minus, Newspaper, Search, Server, X, type LucideIcon,
 } from "lucide-react"
 import { Command } from "cmdk"
 import { createStrategiesClient, strategyHref, type Strategy } from "@/lib/strategies-api"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { canonicalDashboardLocation, dataPages } from "@/lib/dashboard-routes"
+import { canonicalDashboardLocation, dataPages, servicePages } from "@/lib/dashboard-routes"
 import * as ws from "@/lib/workspace"
 import { Page } from "./page"
 
@@ -19,7 +19,7 @@ const apps: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/markets", label: "Markets", icon: ChartCandlestick },
   { href: "/markets/news", label: "News", icon: Newspaper },
   { href: "/markets/companies", label: "Companies", icon: Building2 },
-  { href: "/containers", label: "Containers", icon: Container },
+  { href: "/services", label: "Services", icon: Server },
 ]
 
 function desktopSize() {
@@ -205,6 +205,9 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
           onSelect={() => run(() => openLocation(href))}><Icon className="size-4" aria-hidden="true" />{label}</Command.Item>)}
         {dataPages.map(([key, label]) => <Command.Item key={key} value={`open data ${label} /data/${key}`} className={itemClass}
           onSelect={() => run(() => openLocation(`/data/${key}`))}><Database className="size-4" aria-hidden="true" />Data · {label}</Command.Item>)}
+        {/* The Services app itself is listed above; its other tabs get their own entries. */}
+        {servicePages.filter(([key]) => key !== "services").map(([key, label, href]) => <Command.Item key={key} value={`open services ${label} ${href}`}
+          className={itemClass} onSelect={() => run(() => openLocation(href))}><Container className="size-4" aria-hidden="true" />Services · {label}</Command.Item>)}
       </Command.Group>
       <Command.Group heading="Strategies" className={groupClass}>
         {error && <p className="px-2 py-1.5 text-xs text-destructive">Strategies did not load: {error}</p>}
@@ -269,7 +272,7 @@ function WindowFrame({ win, title, focused, maximized, setState, children }: {
   const style = maximized ? { inset: 0, zIndex: win.z } : { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: win.z }
 
   return <section ref={frame} aria-label={title} style={style}
-    className={`absolute flex flex-col overflow-hidden border bg-background shadow-2xl ${focused ? "border-primary/60" : "border-border opacity-95"}`}
+    className={`grid-bg absolute flex flex-col overflow-hidden border shadow-2xl ${focused ? "border-primary/60" : "border-border opacity-95"}`}
     onPointerDownCapture={() => { if (!focused) setState(state => ws.focus(state, win.id)) }}>
     <header className={`flex h-8 shrink-0 cursor-default select-none items-center gap-1 border-b px-1 text-xs ${focused ? "bg-accent" : "bg-card"}`}
       onPointerDown={event => { if ((event.target as HTMLElement).closest("button") === null) track(event, "move") }}
