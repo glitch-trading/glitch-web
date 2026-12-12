@@ -7,6 +7,7 @@ import { Command } from "cmdk"
 import { createStrategiesClient, strategyHref, type Strategy } from "@/lib/strategies-api"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { canonicalDashboardLocation, dataPages, servicePages } from "@/lib/dashboard-routes"
+import { docsOrigin } from "@/lib/services-api"
 import * as ws from "@/lib/workspace"
 import { Page } from "./page"
 
@@ -148,7 +149,7 @@ export default function WorkspaceShell() {
         })}
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-xs text-muted-foreground">
           <span data-dashboard-host className="hidden 2xl:inline">{window.location.host}</span>
-          <a className="flex items-center gap-1 hover:text-foreground" href="/docs/"><BookOpen className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Docs</span></a>
+          <a className="flex items-center gap-1 hover:text-foreground" href={docsOrigin} target="_blank" rel="noreferrer"><BookOpen className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Docs</span></a>
         </div>
       </nav>
     </div>

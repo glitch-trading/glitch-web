@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { canSave, createServicesClient, parseServiceList, saveGate, specHref } from "../src/lib/services-api.ts"
+import { canSave, createServicesClient, docsOrigin, parseServiceList, saveGate, specHref } from "../src/lib/services-api.ts"
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -35,8 +35,8 @@ test("rejects duplicate service IDs", () => {
 })
 
 test("links the spec page and a service's section of it", () => {
-  assert.equal(specHref(list.spec), "/docs/reference/service-compatibility.html")
-  assert.equal(specHref(list.spec, "hyperliquid-ws"), "/docs/reference/service-compatibility.html#hyperliquid-ws")
+  assert.equal(specHref(list.spec), `${docsOrigin}/reference/service-compatibility.html`)
+  assert.equal(specHref(list.spec, "hyperliquid-ws"), `${docsOrigin}/reference/service-compatibility.html#hyperliquid-ws`)
   assert.throws(() => specHref("../evil"), /Invalid compatibility spec link/)
 })
 

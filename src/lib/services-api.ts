@@ -79,9 +79,11 @@ export function parseCheckResult(value: unknown): CheckResult {
   return { ok: value.ok, checks: value.checks as Check[] }
 }
 
+export const docsOrigin = "https://docs.glitch.trading"
+
 export function specHref(spec: string, section?: string) {
   if (!specPath(spec) || (section !== undefined && !anchor(section))) throw new Error("Invalid compatibility spec link")
-  return `/docs/${spec}.html${section === undefined ? "" : `#${section}`}`
+  return `${docsOrigin}/${spec}.html${section === undefined ? "" : `#${section}`}`
 }
 
 export const endpointPlaceholders: Record<Protocol, string> = {
