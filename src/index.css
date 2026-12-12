@@ -67,7 +67,6 @@
     --secondary-foreground: var(--foreground);
     --muted: var(--secondary);
     --muted-base: #737373;
-    /* Lift small muted text above 4.5:1 on the raised surface. */
     --muted-foreground: #a3a3a3;
     --accent: var(--secondary);
     --accent-foreground: var(--foreground);
@@ -104,7 +103,6 @@
     }
 }
 
-/* glitch brand effects, shared by the landing page and the dashboard. */
 @layer components {
     .grid-bg {
         background-color: var(--background);

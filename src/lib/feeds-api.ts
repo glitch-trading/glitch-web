@@ -271,7 +271,6 @@ function isHealth(value: unknown): value is HealthEntry {
 
 async function body(response: Response): Promise<unknown> {
   if (!response.ok) {
-    // Keep an HTTP error visible even when the server does not send JSON.
     const error: unknown = await response.json().catch(() => null)
     if (record(error) && typeof error.error === "string") {
       throw new Error(error.error)

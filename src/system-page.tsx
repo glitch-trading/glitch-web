@@ -169,7 +169,6 @@ function LogOutput({ query, wrap, setWrap }: { query: LogQuery; wrap: boolean; s
             throw new Error("The log window hit a limit without a new checkpoint. Reload the log view to continue.")
           }
           next = cursor.current
-          // Keep the backend connection closed between bounded windows.
           await new Promise(resolve => setTimeout(resolve, status === "more" ? 100 : 1000))
         }
       } catch (error) {

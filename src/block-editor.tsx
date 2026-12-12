@@ -75,7 +75,6 @@ function toGraph(name: string, nodes: FlowNode[], edges: Edge[]): BlockGraph {
     nodes: nodes.map(({ id, position, data }) => ({ id, position, data: data.block })),
     edges: edges.map(({ id, source, target, targetHandle }) => {
       const slot = SLOTS.find(item => item === targetHandle)
-      // xyflow only creates edges on the handles BlockView renders, so an unknown handle is a bug, not user input.
       if (!slot) throw new Error(`Connection ${id} uses unknown input ${String(targetHandle)}; expected ${SLOTS.join(", ")}`)
       return { id, source, target, targetHandle: slot }
     }),
@@ -114,13 +113,11 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues }: {
     const slot = target && slots(target.data.block).find(({ handle }) => handle === connection.targetHandle)
     if (!slot) return
     setEdges(current => addEdge({ ...connection, id: `e-${connection.source}-${connection.target}-${slot.handle}` },
-      // A single-input slot keeps only its newest connection.
       slot.many ? current : current.filter(edge => !(edge.target === connection.target && edge.targetHandle === slot.handle))))
   }
   function add(data: BlockData) {
     const id = `n${next.current++}`
     const column = data.kind === "signal" ? 3 : data.kind === "price" || data.kind === "indicator" || data.kind === "number" ? 0 : 1.5
-    // Below the lowest block, so a new block never covers one that is already there.
     setNodes(current => [...current.map(node => ({ ...node, selected: false })), {
       id, type: "block", data: { block: data }, selected: true,
       position: { x: column * 260, y: current.length ? Math.max(...current.map(node => node.position.y)) + 120 : 0 },

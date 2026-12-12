@@ -43,7 +43,6 @@ function nullableInteger(value: unknown): boolean {
   return value === null || (typeof value === "number" && Number.isSafeInteger(value))
 }
 
-// A blocked state always names its reason; every other state carries none.
 function hasCounters(row: Record<string, unknown>): boolean {
   return (row.state === "blocked"
     ? typeof row.blocked_reason === "string" && row.blocked_reason.length > 0

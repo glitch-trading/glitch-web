@@ -113,8 +113,8 @@ type Edge = {
 	to: string;
 	slot: string;
 	carries: "numeric" | "bool";
-	sourceSide?: Side; // defaults to "right"
-	targetSide?: Side; // defaults to "left"
+	sourceSide?: Side;
+	targetSide?: Side;
 };
 
 const EDGES: Edge[] = [

@@ -1,8 +1,5 @@
-// Animates the favicon "g" with short glitch bursts. Only Firefox animates SVG favicons, so other browsers get
-// canvas frames swapped into the icon link. public/favicon.svg stays as the resting frame and no-JS fallback.
 const SIZE = 64
 const FONT = '700 50px ui-monospace, "SF Mono", Menlo, Consolas, monospace'
-// Same palette as the wordmark: --destructive, --ring and white.
 const RED = "#ef4444"
 const CYAN = "#22d3ee"
 const WHITE = "#ffffff"
@@ -19,7 +16,6 @@ export function animateFavicon() {
   const frame = document.createElement("canvas")
   glyph.width = glyph.height = frame.width = frame.height = SIZE
   const g = glyph.getContext("2d"), f = frame.getContext("2d")
-  // ponytail: no 2D canvas means no animation; the static SVG favicon still shows.
   if (!g || !f) return
 
   function draw(spread: number) {
@@ -40,7 +36,6 @@ export function animateFavicon() {
     f.beginPath()
     f.roundRect(0, 0, SIZE, SIZE, 12)
     f.fill()
-    // Shear a few horizontal slices sideways during a burst.
     for (let y = 0; y < SIZE; y += 8) {
       const shift = spread && Math.random() < 0.35 ? jitter(spread * 2) : 0
       f.drawImage(glyph, 0, y, SIZE, 8, shift, y, SIZE, 8)

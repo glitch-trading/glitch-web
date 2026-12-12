@@ -3,7 +3,6 @@ import { createHash } from "node:crypto"
 import test from "node:test"
 import { createStrategiesClient, parseBacktest, strategyHref, strategyPath } from "../src/lib/strategies-api.ts"
 
-// Mirrors the wire format of the #498 strategies.rs and backtests.rs handlers.
 const strategyId = "strategy-0123456789abcdef01234567"
 const oldSource = "# Original Python source"
 const newSource = "# Revised Python source"

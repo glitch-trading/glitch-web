@@ -1,14 +1,7 @@
-// Block graph <> Python converter for hourly signal strategies.
-//
-// Blocks compile to exactly one canonical Python form. Parsing accepts only that form: after parsing, the
-// program is regenerated and must match the source line for line, so an edit the blocks cannot represent is
-// rejected instead of silently dropped.
-
 export const FIELDS = ["open", "high", "low", "close"] as const
 export const INDICATORS = ["highest", "lowest", "mean", "change"] as const
 export const COMPARATORS = [">", "<", ">=", "<="] as const
 export const SIDES = ["long", "short"] as const
-// Bounds keep generated lookbacks inside a sane hourly history (10,000 hours is about 14 months).
 export const MAX_BARS = 10_000
 
 export type Field = typeof FIELDS[number]
@@ -122,8 +115,6 @@ function unreachable(value: never): never {
 }
 
 const title = (node: BlockNode) => `${node.data.kind} block ${node.id}`
-
-// ── Graph → Python ────────────────────────────────────────────────────
 
 export function compileGraph(graph: BlockGraph): CompileResult {
   const program = graphToProgram(graph)
@@ -296,8 +287,6 @@ function programToPython(program: Program): string {
   ].join("\n")
 }
 
-// ── Python → graph ────────────────────────────────────────────────────
-
 type Token = { type: "name" | "int" | "string" | "op"; text: string }
 
 class ParseFailure extends Error {}
@@ -465,7 +454,6 @@ export function parsePython(source: string): ParseResult {
   return { ok: true, graph: programToGraph(program) }
 }
 
-// Columns run right to left from the signals; each column stacks its blocks top to bottom.
 const COLUMN = 260
 const ROW = 120
 

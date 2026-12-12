@@ -152,7 +152,6 @@ export function NewsPage({ params, navigate }: { params: URLSearchParams; naviga
 }
 
 export function AssetHeadlines({ asset, assetClass }: { asset: string; assetClass?: string }) {
-  // Select only the crypto aliases supported by the server.
   const path = assetClass !== "rwa" && ["BTC", "ETH", "SOL", "HYPE"].includes(asset)
     ? `/api/news?asset=${asset}` : null
   const { data } = useMarket(path, getNews, 60_000)

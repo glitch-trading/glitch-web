@@ -2,7 +2,6 @@ import { ArrowRight } from "lucide-react"
 import { StrategyPreview } from "./strategy-preview"
 import "./landing.css"
 
-// Restored from the server-version branch; the waitlist signup is replaced by a link into the dashboard.
 export function LandingPage() {
 	return (
 		<main className="landing min-h-screen flex flex-col grid-bg font-mono">

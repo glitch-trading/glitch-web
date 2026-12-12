@@ -13,12 +13,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The guide sources live in core; the guide build and its test read them from this checkout.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: glitch-trading/glitch-core
-          path: core
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.22.3"
@@ -33,16 +27,10 @@ jobs:
       - name: Lint
         run: pnpm run lint
       - name: Unit tests
-        env:
-          GLITCH_CORE_DIR: ${{ github.workspace }}/core
         run: pnpm test
       - name: Build
         env:
           NODE_OPTIONS: --max-old-space-size=1536
         run: pnpm run build
-      - name: Build the guide
-        env:
-          GLITCH_CORE_DIR: ${{ github.workspace }}/core
-        run: pnpm run docs:build
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level high

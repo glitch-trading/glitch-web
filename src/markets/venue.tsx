@@ -75,7 +75,6 @@ export function VenueMarket({ pair, venue }: { pair: Pair; venue: Venue }) {
 function VenueLiquidity({ pair, venue, endpoint }: { pair: Pair; venue: Venue; endpoint: string }) {
   const [showTrades, setShowTrades] = useState(false)
   const book = useMarket(!showTrades && venue.kind === "clob" ? `${endpoint}/book` : null, readBook)
-  // Pool quotes come from the venue's liquidity endpoint at executable request sizes.
   const ladder = useMarket(!showTrades && venue.kind !== "clob" ? `${endpoint}/book` : null, readLadder)
   const trades = useMarket(showTrades ? `${endpoint}/trades` : null, readTrades)
   const liquidity = venue.kind === "clob" ? "Order book" : "Quote ladder"
