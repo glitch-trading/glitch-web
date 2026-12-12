@@ -20,5 +20,4 @@ class Momentum:
 `,
 }
 
-// The block starter is a template too: a 24-bar breakout written in the form the block editor reads.
 export const allTemplates: Record<string, string> = { ...templates, "Block starter": STARTER_SOURCE }

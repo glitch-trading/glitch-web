@@ -20,7 +20,6 @@ import { OrderBook, PoolLadder, VenueStats } from "./venue"
 const CandleChart = lazy(() => import("@glitch/charting").then(module => ({ default: module.CandleChart })))
 const intervals: Interval[] = ["5m", "15m", "1h", "4h"]
 
-// One market, one venue or several of one type: every panel takes the same selection.
 export function PairView({ pair, selection, assumption, navigate, layout }: {
   pair: Pair; selection: Selection; assumption: string | null; navigate: (href: string) => void
   layout: ReturnType<typeof usePaneLayout>
@@ -38,7 +37,6 @@ export function PairView({ pair, selection, assumption, navigate, layout }: {
     depth: <Pane title="Bid / ask depth" onClose={close("depth")}><DepthPanel pair={pair} venues={venues} /></Pane>,
     trades: <TradesPanel close={close("trades")} pair={pair} venues={venues} />,
   }
-  // Panels keep their DOM position and move with CSS `order`, so charts are not remounted by a drag.
   return <div className="flex min-w-0 flex-wrap items-start gap-4">
     {shown.map(key => <PaneSlot.Provider key={key} value={{ key, order: layout.order.indexOf(key), drop: from => layout.move(from, key) }}>
       {panes[key]}
@@ -130,7 +128,6 @@ function BooksPanel({ close, pair, venues }: { close: () => void; pair: Pair; ve
   </Pane>
 }
 
-// Order-book venues return levels; pools return executable quotes at fixed sizes from the same endpoint.
 function VenueBook({ pair, venue }: { pair: Pair; venue: Venue }) {
   const path = `${marketEndpoint(pair.id, venue.id)}/book`
   const book = useMarket(venue.kind === "clob" ? path : null, readBook)

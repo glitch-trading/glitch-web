@@ -11,7 +11,6 @@ export interface Venue {
   instrument: string
   nativeQuote: string
   archives?: string[]
-  // A recorded venue serves live book, trades and quotes even when archives are attached.
   live?: true
 }
 

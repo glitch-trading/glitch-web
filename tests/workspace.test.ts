@@ -98,7 +98,6 @@ test("operations on an unknown window throw", () => {
 test("windows scale with the screen and stay on it", () => {
   const state = place(open(empty, "/markets", desk), 1, { x: 700, y: 450, w: 700, h: 450 }, desk)
   assert.deepEqual(pick(fit(state, desk, { w: 2800, h: 1800 }).windows[0]), { x: 1400, y: 900, w: 1400, h: 900 })
-  // Too small to scale down: the minimum size wins, pushed back fully on screen.
   assert.deepEqual(pick(fit(state, desk, { w: 500, h: 400 }).windows[0]), { x: 140, y: 160, w: 360, h: 240 })
   assert.throws(() => fit(state, desk, { w: 0, h: 900 }), /positive/)
 })

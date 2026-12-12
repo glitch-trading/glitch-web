@@ -133,7 +133,6 @@ test("catalog accepts explicit classes and rejects unknown classes", async t => 
   assert.equal(pair.class, "rwa")
   assert.deepEqual(pair.venues[0].archives, ["hl-xyz-gold-1h"])
   assert.equal(pair.venues[0].live, undefined)
-  // A recorded venue keeps its archives and is still live.
   assert.equal((await read()).pairs[0].venues[0].live, true)
   await assert.rejects(read, /Invalid market data response/)
   await assert.rejects(read, /Invalid market data response/)
@@ -182,10 +181,8 @@ test("venues compare within one market type, from the path or a type and venues 
   assert.equal(selectionHref(pair, "spot", ["coinbase", "binance-usdc"]), "/markets/BTC-USD?type=spot&venues=coinbase,binance-usdc")
   assert.throws(() => selectionHref(pair, "spot", ["hyperliquid"]), /not spot/)
   assert.throws(() => selectionHref(pair, "spot", []), /at least one/)
-  // Company colours, with the palette only for venues that have no brand colour.
   assert.equal(venueColor(pair, "binance-usdc"), "var(--venue-binance)")
   assert.throws(() => venueColor(pair, "kraken"), /not in BTC-USD/)
-  // Recorded Ethereum pools are named by protocol, then fee tier.
   assert.deepEqual(["uniswap-v3-5bps", "sushiswap"].map(brandOf), ["uniswap", "sushiswap"])
 })
 

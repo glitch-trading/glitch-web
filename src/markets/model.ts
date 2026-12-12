@@ -41,7 +41,6 @@ export const maxVenues = 12
 const defaultVenues = 6
 const typeOrder = ["spot", "perpetual"]
 
-// Spot and perpetual prices differ by funding and basis, so venues are only compared within one type.
 export function marketTypes(pair: Pair): string[] {
   const types = [...new Set(pair.venues.map(venue => venue.instrument))]
   const rank = (type: string) => typeOrder.includes(type) ? typeOrder.indexOf(type) : typeOrder.length
@@ -54,8 +53,6 @@ export function typeLabel(type: string) {
 
 export type Selection = { type: string; venues: string[] }
 
-// The venues a market window shows: one from the path, or a type and a `venues` list, in catalog order.
-// Unknown types, unknown or repeated venues, and venues of another type are errors, never dropped.
 export function venueSelection(pair: Pair, venue: string | undefined, params: URLSearchParams): Selection {
   const types = marketTypes(pair)
   const type = params.get("type")
@@ -87,7 +84,6 @@ export function selectionHref(pair: Pair, type: string, ids: string[]) {
   return ids.length === 1 ? marketPath(pair.id, ids[0]) : `${marketPath(pair.id)}?type=${type}&venues=${ids.join(",")}`
 }
 
-// Venues take their company colour, so Binance reads yellow on every chart. Values live in index.css.
 const brands = ["binance", "bitget", "bybit", "coinbase", "hyperliquid", "kraken", "okx", "sushiswap", "uniswap"]
 export function brandOf(id: string) {
   const brand = id.split("-")[0]

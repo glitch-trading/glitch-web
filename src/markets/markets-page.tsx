@@ -15,7 +15,6 @@ import { PairPicker, PanesMenu, TypePicker, VenueDot, VenuePicker } from "./tool
 import { useMarket } from "./use-market"
 
 const archived = (venue: Venue) => Boolean(venue.archives) && !venue.live
-// The venue filter groups a company's listings: Binance spot and Binance perpetual are both "Binance".
 const venueGroup = (venue: Venue) => brandOf(venue.id) ?? venue.id
 const groupName = (venue: Venue) => {
   const brand = brandOf(venue.id)
@@ -28,7 +27,6 @@ export function MarketsPage({ route, params, navigate }: {
   const { data, error } = useMarket("/api/markets", getCatalog, 15000)
   const pair = data?.pairs.find(pair => pair.id === route.pair)
   const venue = pair?.venues.find(venue => venue.id === route.venue)
-  // Panels size against the window, not the screen: a market window can be narrow on a wide display.
   return <div className="@container grid min-w-0 gap-4">
     {error ? <MarketNotice error={error} /> : !data ? <Skeleton className="h-48 w-full" aria-label="Loading markets" />
       : !route.pair ? <MarketIndex pairs={data.pairs} disabled={data.disabled} navigate={navigate} />
@@ -89,7 +87,6 @@ function PairPage({ pair, venue, pairs, params, assumption, navigate }: {
   pair: Pair; venue: Venue | undefined; pairs: Pair[]; params: URLSearchParams; assumption: string | null; navigate: (href: string) => void
 }) {
   const layout = usePaneLayout()
-  // Live venues get the market panels; archive-only venues link to their datasets.
   const livePair = { ...pair, venues: pair.venues.filter(item => !archived(item)) }
   const live = livePair.venues.length > 0 && !(venue && archived(venue))
   let selection: Selection | null = null

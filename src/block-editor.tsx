@@ -11,9 +11,6 @@ import {
   type BlockData, type BlockGraph, type BlockKind, type Slot,
 } from "@/lib/strategy-blocks"
 
-// Layout, palette, node and inspector styling follow the server-version webapp builder
-// (webapp/app/strategies/[id]/edit/page.tsx and webapp/components/builder/*). Colours come from block-builder.css.
-
 type FlowNode = Node<{ block: BlockData }, "block">
 
 const PALETTE: { group: string; entries: { label: string; data: BlockData }[] }[] = [
@@ -41,7 +38,6 @@ const PALETTE: { group: string; entries: { label: string; data: BlockData }[] }[
   ] },
 ]
 
-// The old builder coloured headers by node family; each block kind maps onto the nearest family.
 type Family = "source" | "indicator" | "condition" | "action" | "var"
 const FAMILY: Record<BlockKind, Family> = {
   price: "source", indicator: "indicator", number: "var",
@@ -82,7 +78,6 @@ function BlockView({ data, selected }: NodeProps<FlowNode>) {
       <span>{block.kind}</span>
       <span className="opacity-70">{badge(block)}</span>
     </div>
-    {/* Slot labels sit inside the body like the old node; the left padding keeps them clear of the summary. */}
     <div className="px-3 py-2 text-(--color-text)"
       style={inputs.length ? { paddingLeft: 48, minHeight: BODY_TOP_PADDING * 2 + inputs.length * SLOT_STRIDE } : undefined}>
       {label(block)}
@@ -115,17 +110,12 @@ function toGraph(name: string, nodes: FlowNode[], edges: Edge[]): BlockGraph {
     nodes: nodes.map(({ id, position, data }) => ({ id, position, data: data.block })),
     edges: edges.map(({ id, source, target, targetHandle }) => {
       const slot = SLOTS.find(item => item === targetHandle)
-      // xyflow only creates edges on the handles BlockView renders, so an unknown handle is a bug, not user input.
       if (!slot) throw new Error(`Connection ${id} uses unknown input ${String(targetHandle)}; expected ${SLOTS.join(", ")}`)
       return { id, source, target, targetHandle: slot }
     }),
   }
 }
 
-/**
- * `onSave` undefined hides Save version (a new strategy is saved by its form); null shows it disabled (nothing to save).
- * `onBacktest` opens the existing backtest flow. The canvas has no execution path: paper backtests only.
- */
 export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBacktest }: {
   graph: BlockGraph; readOnly: boolean; onChange: (source: string) => void; onIssues: (issues: string[]) => void
   onSave?: (() => void) | null; onBacktest?: () => void
@@ -161,13 +151,11 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
     const slot = target && slots(target.data.block).find(({ handle }) => handle === connection.targetHandle)
     if (!slot) return
     setEdges(current => addEdge({ ...connection, id: `e-${connection.source}-${connection.target}-${slot.handle}` },
-      // A single-input slot keeps only its newest connection.
       slot.many ? current : current.filter(edge => !(edge.target === connection.target && edge.targetHandle === slot.handle))))
   }
   function add(data: BlockData) {
     const id = `n${next.current++}`
     const column = data.kind === "signal" ? 3 : data.kind === "price" || data.kind === "indicator" || data.kind === "number" ? 0 : 1.5
-    // Below the lowest block, so a new block never covers one that is already there.
     setNodes(current => [...current.map(node => ({ ...node, selected: false })), {
       id, type: "block", data: { block: data }, selected: true,
       position: { x: column * 260, y: current.length ? Math.max(...current.map(node => node.position.y)) + 120 : 0 },
@@ -233,7 +221,6 @@ function TopBar({ name, setName, readOnly, issues, showPython, onSave, onBacktes
       </div>
     </div>
     <div className="flex items-center gap-2">
-      {/* The old save badge; here it reports whether the blocks compile to Python. */}
       <span role="status"><button type="button" onClick={showPython}
         className={`text-xs ${issues.length ? "text-(--color-danger)" : "text-(--color-success)"}`}>
         {issues.length ? `${issues.length} block ${issues.length === 1 ? "problem" : "problems"}` : "Python up to date"}

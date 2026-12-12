@@ -12,7 +12,6 @@ export function isPane(value: unknown): value is PaneKey {
   return typeof value === "string" && Object.hasOwn(paneLabels, value)
 }
 
-// Moves `from` into the slot `to` holds, shifting the panels between them.
 export function movePane(order: PaneKey[], from: string, to: PaneKey): PaneKey[] {
   if (!isPane(from)) throw new Error(`Unknown panel ${from}. Available: ${paneKeys.join(", ")}.`)
   if (!order.includes(from) || !order.includes(to)) throw new Error(`${from} or ${to} is missing from the panel order`)
@@ -21,7 +20,6 @@ export function movePane(order: PaneKey[], from: string, to: PaneKey): PaneKey[]
   return next
 }
 
-// The layout outlives the window: a value saved by an older build is reported and discarded, never half-applied.
 function stored(key: string, check: (value: unknown) => value is PaneKey[], fallback: PaneKey[]): PaneKey[] {
   const raw = window.localStorage.getItem(key)
   if (raw === null) return fallback
@@ -58,6 +56,5 @@ export function availablePanes(single: boolean): PaneKey[] {
   return paneKeys.filter(key => single || key !== "stats")
 }
 
-// Tells a Pane where it sits in the layout, so it can be dragged by its title bar and dropped on another.
 export const PaneSlot = createContext<{ key: PaneKey; order: number; drop: (from: string) => void } | null>(null)
 export const PANE_MIME = "application/x-glitch-pane"

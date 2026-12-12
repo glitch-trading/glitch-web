@@ -1,6 +1,3 @@
-/* Builder tokens from the server-version webapp (globals.css and BlockNode.tsx), scoped so they never leak
-   into the dashboard theme.
-   Kept in the base layer so Tailwind utilities on builder elements still win. */
 @layer base {
   .block-builder {
     --color-bg: #000000;
@@ -25,7 +22,6 @@
     --kind-action-fg: #4ade80;
     --kind-var-bg: #2a1f3a;
     --kind-var-fg: #d8b4fe;
-    /* xyflow's light controls inherit the text colour; the old white text hid their icons on white buttons. */
     --xy-controls-button-color: var(--color-bg);
     --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     background: var(--color-bg);

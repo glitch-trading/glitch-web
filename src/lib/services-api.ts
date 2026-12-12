@@ -36,11 +36,9 @@ function nullableText(value: unknown) {
 
 const text = (value: unknown): value is string => typeof value === "string" && value.length > 0
 const serviceId = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value)
-// The spec is a guide page path and each service's spec is a heading anchor in it, both used to build links.
 const specPath = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(value)
 const anchor = (value: unknown): value is string => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,127}$/.test(value)
 
-// Exact keys: a renamed or extra field means the server and this page disagree, and guessing would hide that.
 function isService(value: unknown): value is Service {
   return record(value) && Object.keys(value).sort().join() === serviceKeys
     && serviceId(value.id) && text(value.name) && text(value.group)
@@ -90,7 +88,6 @@ export const endpointPlaceholders: Record<Protocol, string> = {
   rpc: "https://…", rest: "https://…", ws: "wss://…", socket: "/path/to.sock or https://…",
 }
 
-// What the last Test returned, and for which input. A result only counts for the exact value it tested.
 export type TestedEndpoint = { endpoint: string; ok: boolean }
 
 export type SaveGate =
@@ -99,8 +96,6 @@ export type SaveGate =
   | { kind: "test-required" }
   | { kind: "override-required"; confirmed: boolean }
 
-// Streaming and RPC endpoints are probed before they replace a working one: Save needs a passing Test of the
-// exact input, or an explicit "Save anyway" after a failed one. REST and socket endpoints save directly.
 export function saveGate(protocol: Protocol, input: string, tested: TestedEndpoint | null, saveAnyway: boolean): SaveGate {
   const endpoint = input.trim()
   if (!endpoint) return { kind: "empty" }
@@ -123,7 +118,6 @@ export const canSave = (gate: SaveGate) => gate.kind === "ready" || (gate.kind =
 
 async function body(response: Response): Promise<unknown> {
   if (!response.ok) {
-    // Keep an HTTP error visible even when the server does not send JSON.
     const error: unknown = await response.json().catch(() => null)
     throw new Error(record(error) && typeof error.error === "string" ? error.error : `Services API request failed (HTTP ${response.status})`)
   }

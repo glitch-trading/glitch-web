@@ -37,7 +37,6 @@ function initialState(): ws.Workspace {
     try {
       state = ws.parse(stored)
     } catch (error) {
-      // A layout from an older build is not worth failing the dashboard for; start a fresh desktop and say why.
       console.warn(`Discarded the saved workspace layout: ${error instanceof Error ? error.message : String(error)}`)
       window.localStorage.removeItem(STORAGE_KEY)
     }
@@ -68,7 +67,6 @@ export default function WorkspaceShell() {
 
   useEffect(() => window.localStorage.setItem(STORAGE_KEY, ws.serialize(state)), [state])
 
-  // The address bar follows the focused window, so a copied URL reopens what you were looking at.
   useEffect(() => {
     if (focusedHref && focusedHref !== window.location.pathname + window.location.search) {
       window.history.replaceState(null, "", focusedHref)
@@ -168,7 +166,6 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
   const [query, setQuery] = useState("")
   const [list, setList] = useState<Strategy[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Mounted only while open, so the query starts empty and the strategy list is fresh each time.
   useEffect(() => {
     let closed = false
     strategies.list().then(
@@ -181,7 +178,6 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
   const windows = [...state.windows].sort((a, b) => b.z - a.z)
   const path = query.trim()
 
-  // Substring, not fuzzy: a typed path must pick that exact window, and "BTC" must not match "volatility_breakout".
   return <Command.Dialog open={open} onOpenChange={setOpen} label="Open or switch windows"
     filter={(value, search) => value.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0}
     overlayClassName="fixed inset-0 z-[9998] bg-black/50"
@@ -205,7 +201,6 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
           onSelect={() => run(() => openLocation(href))}><Icon className="size-4" aria-hidden="true" />{label}</Command.Item>)}
         {dataPages.map(([key, label]) => <Command.Item key={key} value={`open data ${label} /data/${key}`} className={itemClass}
           onSelect={() => run(() => openLocation(`/data/${key}`))}><Database className="size-4" aria-hidden="true" />Data · {label}</Command.Item>)}
-        {/* The Services app itself is listed above; its other tabs get their own entries. */}
         {servicePages.filter(([key]) => key !== "services").map(([key, label, href]) => <Command.Item key={key} value={`open services ${label} ${href}`}
           className={itemClass} onSelect={() => run(() => openLocation(href))}><Container className="size-4" aria-hidden="true" />Services · {label}</Command.Item>)}
       </Command.Group>
@@ -242,7 +237,6 @@ function WindowFrame({ win, title, focused, maximized, setState, children }: {
   const [live, setLive] = useState<ws.Rect | null>(null)
   const rect = live ?? win
 
-  // Drag and resize move this frame only; the workspace state updates once, on release.
   function track(event: ReactPointerEvent, mode: "move" | "resize") {
     if (event.button !== 0 || maximized) return
     event.preventDefault()

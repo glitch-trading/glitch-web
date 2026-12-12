@@ -6,7 +6,6 @@ export function useMarket<T>(
   path: string | null, read: (path: string, signal: AbortSignal) => Promise<T>, interval = 5000,
 ): Result<T> & { reload: () => void } {
   const [result, setResult] = useState<{ path: string; value: Result<T> }>()
-  // Bumped after a write, so the caller sees its change without waiting for the next poll.
   const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (!path) return
@@ -33,8 +32,6 @@ export function useMarket<T>(
   return { ...(path && result?.path === path ? result.value : { data: null, error: null }), reload }
 }
 
-// Several venues polled together, for panels that draw them in one chart or one table.
-// One failed venue is reported on its own and never hides the others.
 export function useMarkets<T>(
   paths: string[], read: (path: string, signal: AbortSignal) => Promise<T>, interval = 5000,
 ): Record<string, Result<T>> {

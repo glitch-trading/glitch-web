@@ -13,10 +13,8 @@ const PythonEditor = lazy(() => import("./python-editor").then(module => ({ defa
 const BlockEditor = lazy(() => import("./block-editor").then(module => ({ default: module.BlockEditor })))
 
 const api = createStrategiesClient()
-// Python typed by hand is re-read as blocks once typing pauses, so the canvas does not rebuild on every key.
 const PARSE_DELAY_MS = 300
 
-// Other windows showing this strategy (its page, its backtest form) listen for drafts and saves.
 export const STRATEGY_EVENT = "glitch:strategy"
 export type StrategyEvent = CustomEvent<{ id: string; saved: boolean }>
 function announce(id: string, saved: boolean) {
@@ -41,7 +39,6 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
   const [blocked, setBlocked] = useState(false)
   const [blocks, setBlocks] = useState<Blocks>(null)
   const [retry, setRetry] = useState(0)
-  // The last source the canvas wrote. Reading it back as blocks would rebuild the canvas under the cursor.
   const fromBlocks = useRef<string | null>(null)
   const keys = useRef(0)
 

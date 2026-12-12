@@ -2,8 +2,6 @@ import { useContext, useState, type ReactNode } from "react"
 import { GripVertical, X } from "lucide-react"
 import { PANE_MIME, PaneSlot } from "./panes-state"
 
-// A small window inside the market window: drag the title bar to move it, the corner to resize, × to close.
-// ponytail: native CSS resize and HTML drag and drop; sizes reset on reload, persist them if people ask.
 export function Pane({ title, actions, wide = false, onClose, children }: {
   title: string; actions?: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode
 }) {

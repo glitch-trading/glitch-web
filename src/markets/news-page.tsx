@@ -101,7 +101,6 @@ export function NewsPage({ params, navigate }: { params: URLSearchParams; naviga
   const { data: filterData, reload: reloadSources } = useMarket("/api/news", getNews, 60_000)
   const refresh = useCallback(() => { reloadSources(); reload() }, [reloadSources, reload])
   const filtered = ["asset", "company", "source"].filter(key => params.has(key)).length
-  // Open when a link arrives with filters set, so an active filter is never hidden.
   const [advanced, setAdvanced] = useState(filtered > 0)
   function change(key: string, value: string) {
     const next = new URLSearchParams(params)
@@ -110,7 +109,6 @@ export function NewsPage({ params, navigate }: { params: URLSearchParams; naviga
     else next.delete(key)
     navigate(next.size ? `/markets/news?${next}` : "/markets/news")
   }
-  // Sized against the window, not the screen; when narrow, search sits above the headlines.
   return <div className="@container"><div className="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
     <Card>
       <CardHeader>
@@ -163,7 +161,6 @@ async function writeSource(path: string, init: RequestInit) {
   throw new Error(message ?? `News source request failed (${response.status}).`)
 }
 
-// Sources change in another window (Add news source), so every News window listens for this.
 const SOURCES_EVENT = "glitch:news-sources"
 const announce = () => window.dispatchEvent(new Event(SOURCES_EVENT))
 
@@ -229,7 +226,6 @@ export function AddNewsSource() {
         form.reset()
         setAdded(name)
         announce()
-        // The server fetches a new feed right away; tell News windows again once that has had time to finish.
         setTimeout(announce, 5000)
       })
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
@@ -249,7 +245,6 @@ export function AddNewsSource() {
 }
 
 export function AssetHeadlines({ asset, assetClass }: { asset: string; assetClass?: string }) {
-  // Select only the crypto aliases supported by the server.
   const path = assetClass !== "rwa" && ["BTC", "ETH", "SOL", "HYPE"].includes(asset)
     ? `/api/news?asset=${asset}` : null
   const { data } = useMarket(path, getNews, 60_000)

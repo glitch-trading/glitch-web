@@ -14,7 +14,6 @@ export function VenueDot({ pair, id }: { pair: Pair; id: string }) {
   return <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: venueColor(pair, id) }} aria-hidden />
 }
 
-// Searchable: a catalog of dozens of pairs is faster to type than to scroll.
 export function PairPicker({ pair, pairs, navigate }: { pair: Pair; pairs: Pair[]; navigate: (href: string) => void }) {
   const [open, setOpen] = useState(false)
   return <Popover open={open} onOpenChange={setOpen}>
@@ -77,7 +76,6 @@ export function VenuePicker({ pair, selection, navigate }: { pair: Pair; selecti
         const on = selection.venues.includes(venue.id)
         return <DropdownMenuCheckboxItem key={venue.id} checked={on}
           disabled={(on && selection.venues.length === 1) || (!on && selection.venues.length >= maxVenues)}
-          // Keep the menu open so several venues can be toggled in a row.
           onSelect={event => event.preventDefault()} onCheckedChange={() => toggle(venue.id)}>
           <VenueDot pair={pair} id={venue.id} />{venue.name}
         </DropdownMenuCheckboxItem>

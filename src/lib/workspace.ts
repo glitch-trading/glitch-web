@@ -19,20 +19,16 @@ export const empty: Workspace = { windows: [], focused: null, nextId: 1 }
 
 export const href = (win: Win) => win.history[win.index]
 
-// Windows group by app: launching an app focuses its window instead of stacking duplicates.
-// Small forms open beside the window that asked for them, at a size that fits the form.
 const dialogs: Record<string, { w: number; h: number }> = { "/markets/news/add": { w: 440, h: 420 } }
 
 export function appOf(location: string) {
   const path = location.split("?")[0]
-  // A dialog is not its parent app's window, so the dock never focuses a form instead of the app.
   if (Object.hasOwn(dialogs, path)) return path
   if (path.startsWith("/strategies")) return "/strategies"
   if (path.startsWith("/services") || path.startsWith("/containers")) return "/services"
   if (path.startsWith("/markets/news")) return "/markets/news"
   if (path.startsWith("/markets/companies")) return "/markets/companies"
   if (path.startsWith("/markets")) return "/markets"
-  // Feeds, live sources, archive, jobs and quality are tabs of one Data window.
   if (path === "/data" || path.startsWith("/data/")) return "/data"
   return path
 }
@@ -51,12 +47,9 @@ export function focus(state: Workspace, id: number): Workspace {
   return { ...update(state, id, () => ({ z, minimized: false })), focused: id }
 }
 
-// The strategy editor always gets its own window, and never navigates away from its strategy.
 export const isEditor = (location: string) => /^\/strategies\/[^/?]+\?(.*&)?tab=editor(&|$)/.test(location)
 const ownWindow = (location: string) => isEditor(location) || Object.hasOwn(dialogs, location.split("?")[0])
 
-// Opening a location that is already open focuses that window; anything else gets a new window,
-// so two markets (or two strategies) can sit side by side.
 export function open(state: Workspace, location: string, desktop: { w: number; h: number }, newWindow = false): Workspace {
   const target = canonicalDashboardLocation(...split(location))
   if (target.split("?")[0] === "/") throw new Error("the landing page does not open as a window")
@@ -86,14 +79,12 @@ export function navigate(state: Workspace, id: number, location: string): Worksp
   })
 }
 
-// A link followed inside a window navigates that window, except to or from an editor or a dialog, which opens a window.
 export function follow(state: Workspace, id: number, location: string, desktop: { w: number; h: number }): Workspace {
   const win = state.windows.find(win => win.id === id)
   if (!win) throw new Error(`unknown window ${id}`)
   return ownWindow(location) || ownWindow(href(win)) ? open(state, location, desktop) : navigate(state, id, location)
 }
 
-// The dock brings an app's frontmost window forward, or opens the app when none is running.
 export function launch(state: Workspace, app: string, desktop: { w: number; h: number }): Workspace {
   const [front] = state.windows.filter(win => appOf(href(win)) === appOf(app)).sort((a, b) => b.z - a.z)
   return front ? focus(state, front.id) : open(state, app, desktop, true)
@@ -120,7 +111,6 @@ export function toggleMaximize(state: Workspace, id: number): Workspace {
   return focus(update(state, id, win => ({ maximized: !win.maximized })), id)
 }
 
-// Keep at least the title bar reachable, and never shrink below the minimum size.
 export function place(state: Workspace, id: number, rect: Rect, desktop: { w: number; h: number }): Workspace {
   const w = Math.max(MIN_W, Math.round(rect.w))
   const h = Math.max(MIN_H, Math.round(rect.h))
@@ -131,8 +121,6 @@ export function place(state: Workspace, id: number, rect: Rect, desktop: { w: nu
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
 
-// When the screen changes size, windows keep their place and size in proportion and stay fully on the desktop.
-// Pass the same size twice to only pull windows back on screen, as for a layout saved on another display.
 export function fit(state: Workspace, from: { w: number; h: number }, to: { w: number; h: number }): Workspace {
   if (from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) throw new Error("desktop sizes must be positive")
   const sx = to.w / from.w, sy = to.h / from.h
@@ -151,7 +139,6 @@ export function serialize(state: Workspace) {
 
 const winKeys = ["h", "history", "id", "index", "maximized", "minimized", "w", "x", "y", "z"].join()
 
-// Stored layouts come from an older build or a hand edit: accept only the exact current shape.
 export function parse(raw: string): Workspace {
   const value: unknown = JSON.parse(raw)
   if (typeof value !== "object" || value === null) throw new Error("workspace must be an object")

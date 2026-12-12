@@ -59,7 +59,6 @@ function WindowTabs({ label, active, tabs, navigate }: {
   </nav>
 }
 
-// One dashboard page at a location. Each workspace window renders its own Page with its own history.
 export function Page({ location, navigate, onTitle }: {
   location: string; navigate: (href: string) => void; onTitle: (title: string) => void
 }) {
@@ -156,7 +155,6 @@ export function Page({ location, navigate, onTitle }: {
 
   const stalled = snapshot?.health.filter(feed => feed.follow_state === "stalled") ?? []
 
-  // The editor fills its window: Python and blocks side by side, no page chrome.
   if (editor) return <div className="h-full min-h-0"><Suspense fallback={<Skeleton className="h-64 w-full" />}>
     <StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} />
   </Suspense></div>
@@ -164,7 +162,6 @@ export function Page({ location, navigate, onTitle }: {
   return (
     <div className="min-w-0">
           <section className="grid min-w-0 gap-4 p-3 sm:p-4">
-            {/* Tabs wrap instead of scrolling: a scrolling tab bar hides tabs and shows a stray scrollbar. */}
             {path.startsWith("/data/") ? <WindowTabs label="Data" active={dataTab} navigate={navigate} tabs={dataPages.map(([key, label]) => [key, label, `/data/${key}`])} />
               : services && <WindowTabs label="Services" active={services.tab} navigate={navigate} tabs={servicePages} />}
             {services?.tab === "containers" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={services.container} navigate={navigate} /></Suspense>

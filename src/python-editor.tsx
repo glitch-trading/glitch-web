@@ -16,7 +16,6 @@ import { strategyCompletions, syntaxDiagnostics } from "./strategy-language"
 
 const externalSource = Annotation.define<boolean>()
 
-// `fill` grows the editor to its container's height, as in the editor window.
 export function PythonEditor({ source, onChange, readOnly, status, onSave, onBacktest, fill = false }: { source: string; onChange: (source: string) => void; readOnly: boolean; status: string; onSave?: () => void; onBacktest?: () => void; fill?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
@@ -35,7 +34,6 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
   const [access] = useState(() => new Compartment())
   useEffect(() => { change.current = onChange; save.current = onSave; backtest.current = onBacktest }, [onChange, onSave, onBacktest])
   const initial = useRef(source)
-  // Layout is fixed for the editor's lifetime, like its initial document.
   const filled = useRef(fill)
 
   useEffect(() => {
@@ -75,7 +73,6 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
     })
     editor.current = view
     return () => { view.destroy(); editor.current = null }
-  // `fill` is fixed for an editor's lifetime.
   }, [access])
 
   useEffect(() => {

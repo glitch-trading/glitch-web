@@ -70,7 +70,6 @@ function StrategyList({ navigate }: { navigate: (href: string) => void }) {
     setError(null)
     try {
       const id = await api.create(name, source)
-      // The new strategy's page replaces this list, and its editor opens in a window of its own.
       navigate(strategyHref(id))
       navigate(`${strategyHref(id)}?tab=editor`)
     }
@@ -296,7 +295,6 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
     finally { setBusy(false) }
   }
 
-  // The editor window owns the draft; this page only needs to know whether one is unsaved.
   const dirty = Boolean(detail && draft !== null && draft !== detail.source)
   const historical = Boolean(detail && version !== detail.version)
 

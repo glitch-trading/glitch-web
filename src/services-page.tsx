@@ -21,7 +21,6 @@ const statusLabels: Record<Service["status"], string> = {
   live: "Live", degraded: "Degraded", connecting: "Connecting", blocked: "Blocked", error: "Error", disabled: "Off", unknown: "Unknown",
 }
 
-// Notes come from the server as text; these phrases name dashboard pages, so they become links.
 const noteLinks: [phrase: string, href: string][] = [["Data › Feeds", "/data/feeds"]]
 
 function message(error: unknown) {
