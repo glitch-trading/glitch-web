@@ -16,7 +16,8 @@ import { strategyCompletions, syntaxDiagnostics } from "./strategy-language"
 
 const externalSource = Annotation.define<boolean>()
 
-export function PythonEditor({ source, onChange, readOnly, status, onSave, onBacktest }: { source: string; onChange: (source: string) => void; readOnly: boolean; status: string; onSave?: () => void; onBacktest?: () => void }) {
+// `fill` grows the editor to its container's height, as in the editor window.
+export function PythonEditor({ source, onChange, readOnly, status, onSave, onBacktest, fill = false }: { source: string; onChange: (source: string) => void; readOnly: boolean; status: string; onSave?: () => void; onBacktest?: () => void; fill?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
   const [position, setPosition] = useState("Ln 1, Col 1")
@@ -34,6 +35,8 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
   const [access] = useState(() => new Compartment())
   useEffect(() => { change.current = onChange; save.current = onSave; backtest.current = onBacktest }, [onChange, onSave, onBacktest])
   const initial = useRef(source)
+  // Layout is fixed for the editor's lifetime, like its initial document.
+  const filled = useRef(fill)
 
   useEffect(() => {
     if (!host.current) return
@@ -54,7 +57,11 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
           ...closeBracketsKeymap, ...searchKeymap, ...lintKeymap, ...foldKeymap, ...defaultKeymap, ...historyKeymap,
         ]),
         EditorView.contentAttributes.of({ "aria-label": "Python source", spellcheck: "false" }),
-        EditorView.theme({ "&": { minHeight: "18rem", fontSize: "0.875rem" }, ".cm-scroller": { maxHeight: "30rem", overflow: "auto" }, ".cm-search input[type=text]": { maxWidth: "100%" } }),
+        EditorView.theme({
+          "&": filled.current ? { height: "100%", fontSize: "0.875rem" } : { minHeight: "18rem", fontSize: "0.875rem" },
+          ".cm-scroller": filled.current ? { overflow: "auto" } : { maxHeight: "30rem", overflow: "auto" },
+          ".cm-search input[type=text]": { maxWidth: "100%" },
+        }),
         EditorView.updateListener.of(update => {
           if (update.docChanged && update.transactions.some(transaction => !transaction.annotation(externalSource))) change.current(update.state.doc.toString())
           if (update.docChanged || update.selectionSet) {
@@ -68,6 +75,7 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
     })
     editor.current = view
     return () => { view.destroy(); editor.current = null }
+  // `fill` is fixed for an editor's lifetime.
   }, [access])
 
   useEffect(() => {
@@ -90,7 +98,7 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
   ]
   const matchingCommands = commands.filter(command => command.run && command.label.toLowerCase().includes(query.trim().toLowerCase()))
 
-  return <div className="min-w-0 overflow-hidden rounded-md border">
+  return <div className={`min-w-0 overflow-hidden rounded-md border ${fill ? "flex h-full flex-col" : ""}`}>
     <div className="flex flex-wrap gap-1 border-b bg-muted/40 p-1">
       <Button type="button" size="sm" variant="ghost" onClick={() => { if (editor.current) openSearchPanel(editor.current) }}>
         {readOnly ? "Find" : "Find / Replace"}
@@ -126,7 +134,7 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
         </div>
       </DialogContent>
     </Dialog>
-    <div ref={host} />
+    <div ref={host} className={fill ? "min-h-0 flex-1" : undefined} />
     <div className="flex flex-wrap justify-between gap-x-3 border-t bg-muted/40 px-2 py-1 text-xs text-muted-foreground">
       <span>{status}</span>
       <span>{position}</span>

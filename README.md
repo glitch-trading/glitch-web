@@ -52,7 +52,7 @@ labelled registry-wide. Imported studies retain their archived evidence.
 
 ### Container operations
 
-The Containers sidebar opens `/containers`. Each inventory row opens
+The Services window has two tabs: Services (`/services`) and Containers (`/containers`). Each inventory row opens
 `/containers/{name}`, with Logs and Terminal under the same container path.
 The admin gateway must authenticate requests to `/containers`, `/containers/*`,
 `/system`, `/system/*`, and `/api/system/*`. After authenticating page requests,

@@ -11,6 +11,8 @@ export interface Venue {
   instrument: string
   nativeQuote: string
   archives?: string[]
+  // A recorded venue serves live book, trades and quotes even when archives are attached.
+  live?: true
 }
 
 export interface Pair {
@@ -158,7 +160,8 @@ export async function getCatalog(path: string, signal: AbortSignal): Promise<Cat
         const archives = venue.archives
         if (archives !== undefined && (!Array.isArray(archives) || !archives.length
           || !archives.every(item => typeof item === "string" && /^[a-z0-9-]{1,80}$/.test(item)))) invalid()
-        return { id: venueId, kind, ...(archives !== undefined && { archives }), name: typeof venue.name === "string" ? venue.name : displayNames.get(venueId) ?? venueId,
+        if (venue.live !== undefined && venue.live !== true) invalid()
+        return { id: venueId, kind, ...(archives !== undefined && { archives }), ...(venue.live === true && { live: true as const }), name: typeof venue.name === "string" ? venue.name : displayNames.get(venueId) ?? venueId,
           symbol: text(venue.symbol), instrument: text(venue.instrument), nativeQuote: text(venue.native_quote_currency) }
       }),
     }

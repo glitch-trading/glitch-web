@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react"
 import { LandingPage } from "./landing-page"
 import { canonicalDashboardLocation } from "./lib/dashboard-routes"
 
-const Dashboard = lazy(() => import("./App"))
+const Dashboard = lazy(() => import("./workspace"))
 
 export function AppEntry() {
   const { pathname, search } = window.location

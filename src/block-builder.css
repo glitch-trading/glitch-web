@@ -1,0 +1,44 @@
+/* Builder tokens from the server-version webapp (globals.css and BlockNode.tsx), scoped so they never leak
+   into the dashboard theme.
+   Kept in the base layer so Tailwind utilities on builder elements still win. */
+@layer base {
+  .block-builder {
+    --color-bg: #000000;
+    --color-surface: #0a0a0c;
+    --color-surface-2: #14141a;
+    --color-border: #1f2030;
+    --color-text: #ffffff;
+    --color-muted: #6b7280;
+    --color-accent: #22c55e;
+    --color-success: #22c55e;
+    --color-danger: #ef4444;
+    --color-hover: rgb(255 255 255 / 0.05);
+    --color-grid: #232838;
+    --color-minimap-mask: rgba(11, 13, 18, 0.7);
+    --kind-source-bg: #1c2030;
+    --kind-source-fg: #9aa3b8;
+    --kind-indicator-bg: #2a2350;
+    --kind-indicator-fg: #a89cff;
+    --kind-condition-bg: #3a2f1f;
+    --kind-condition-fg: #fbbf24;
+    --kind-action-bg: #173726;
+    --kind-action-fg: #4ade80;
+    --kind-var-bg: #2a1f3a;
+    --kind-var-fg: #d8b4fe;
+    /* xyflow's light controls inherit the text colour; the old white text hid their icons on white buttons. */
+    --xy-controls-button-color: var(--color-bg);
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  .block-builder * {
+    border-color: var(--color-border);
+  }
+
+  .block-builder :is(button, input, select, a):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}

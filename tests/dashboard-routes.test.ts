@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { canonicalDashboardLocation, containerRoute, jobHref, selectedJobId } from "../src/lib/dashboard-routes.ts"
+import { canonicalDashboardLocation, containerRoute, jobHref, selectedJobId, servicesRoute } from "../src/lib/dashboard-routes.ts"
 
 test("the landing route stays separate from direct dashboard links", () => {
   assert.equal(canonicalDashboardLocation("/", ""), "/")
@@ -39,6 +39,15 @@ test("container routes require a single valid container name and known tab", () 
   for (const path of ["/containers/..", "/containers/%2f/logs", "/containers/worker/other", "/containers/worker/logs/extra"]) {
     assert.equal(containerRoute(path), undefined)
   }
+})
+
+test("Services owns its own page and every container page as its Containers tab", () => {
+  assert.deepEqual(servicesRoute("/services"), { tab: "services" })
+  assert.deepEqual(servicesRoute("/containers"), { tab: "containers", container: { name: null, tab: "overview" } })
+  assert.deepEqual(servicesRoute("/containers/lab.worker-1/terminal"),
+    { tab: "containers", container: { name: "lab.worker-1", tab: "terminal" } })
+  assert.equal(canonicalDashboardLocation("/services/", ""), "/services")
+  for (const path of ["/services/extra", "/containers/worker/other", "/servicesx"]) assert.equal(servicesRoute(path), undefined)
 })
 
 test("a job receipt links to exactly one positive safe integer job ID", () => {

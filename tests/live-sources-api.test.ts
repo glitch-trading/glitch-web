@@ -40,3 +40,12 @@ test("rejects an unknown stream state", async context => {
     Response.json({ venues: [{ ...source, streams }], mock: false }))
   await assert.rejects(readLiveSources(path, signal), /Invalid live source status response/)
 })
+
+test("accepts a polled source's last error and rejects an empty one", async context => {
+  const polled = { ...source, venue: "ethereum", state: "degraded", blocked_reason: null, last_error: "rpc_rate_limited",
+    streams: [{ ...source.streams[0], instrument: "uniswap-v2", state: "reconnecting", blocked_reason: null, last_error: "rpc_rate_limited" }] }
+  context.mock.method(globalThis, "fetch", async () => Response.json({ venues: [polled], mock: false }))
+  assert.equal((await readLiveSources(path, signal)).venues[0].last_error, "rpc_rate_limited")
+  context.mock.method(globalThis, "fetch", async () => Response.json({ venues: [{ ...polled, last_error: "" }], mock: false }))
+  await assert.rejects(readLiveSources(path, signal), /Invalid live source status response/)
+})

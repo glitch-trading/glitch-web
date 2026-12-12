@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getCatalog, marketEndpoint, marketRoute, parseCandles, readBook, readDepth, readLadder, readQuotes } from "../src/markets/api.ts"
 import { limitPlot, rollingAverage } from "@glitch/charting"
-import { groupBook, latestQuote } from "../src/markets/model.ts"
+import { movePane } from "../src/markets/panes-state.ts"
+import { brandOf, groupBook, latestQuote, marketTypes, selectionHref, venueColor, venueSelection } from "../src/markets/model.ts"
 
 test("market direct links are bounded to catalog, pair and optional venue", () => {
   assert.deepEqual(marketRoute("/markets"), {})
@@ -124,12 +125,17 @@ test("catalog accepts explicit classes and rejects unknown classes", async t => 
     id: "hyperliquid", kind: "clob", symbol: "xyz:GOLD", instrument: "perpetual", native_quote_currency: "USD",
     archives: ["hl-xyz-gold-1h"],
   }] }
-  const cases = [market, { ...market, class: "other" }]
+  const live = { ...market, venues: [{ ...market.venues[0], live: true }] }
+  const cases = [market, live, { ...market, class: "other" }, { ...market, venues: [{ ...market.venues[0], live: "yes" }] }]
   t.mock.method(globalThis, "fetch", async () => Response.json({ mock: false, markets: [cases.shift()] }))
   const read = () => getCatalog("/api/markets", new AbortController().signal)
   const [pair] = (await read()).pairs
   assert.equal(pair.class, "rwa")
   assert.deepEqual(pair.venues[0].archives, ["hl-xyz-gold-1h"])
+  assert.equal(pair.venues[0].live, undefined)
+  // A recorded venue keeps its archives and is still live.
+  assert.equal((await read()).pairs[0].venues[0].live, true)
+  await assert.rejects(read, /Invalid market data response/)
   await assert.rejects(read, /Invalid market data response/)
 })
 
@@ -155,4 +161,37 @@ test("captured depth retains stale evidence and decimal reserves below display p
   assert.equal(depth.data?.venues[0].bids[0].offset_bps, -1e-7)
   const ladder = await readLadder("/api/markets/ETH-USDC/venues/captured-pool/book", signal)
   assert.equal(ladder.data?.reserves?.base, 1e-18)
+})
+
+test("venues compare within one market type, from the path or a type and venues list", () => {
+  const venue = (id: string, instrument: string) => ({ id, name: id, kind: "clob" as const, symbol: id, instrument, nativeQuote: "USD" })
+  const pair = { id: "BTC-USD", label: "BTC/USD", class: "crypto" as const, base: "BTC", quote: "USD",
+    venues: [venue("hyperliquid", "perpetual"), venue("coinbase", "spot"), venue("binance-usdc", "spot"), venue("bitget-perp", "perpetual")] }
+  const at = (query: string) => new URLSearchParams(query)
+  assert.deepEqual(marketTypes(pair), ["spot", "perpetual"])
+  assert.deepEqual(venueSelection(pair, "hyperliquid", at("")), { type: "perpetual", venues: ["hyperliquid"] })
+  assert.deepEqual(venueSelection(pair, undefined, at("")), { type: "spot", venues: ["coinbase", "binance-usdc"] })
+  assert.deepEqual(venueSelection(pair, undefined, at("type=perpetual&venues=bitget-perp,hyperliquid")), { type: "perpetual", venues: ["hyperliquid", "bitget-perp"] })
+  assert.throws(() => venueSelection(pair, undefined, at("type=futures")), /Unknown market type futures. Available: spot, perpetual/)
+  assert.throws(() => venueSelection(pair, "coinbase", at("type=perpetual")), /coinbase is a spot venue/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase,hyperliquid")), /hyperliquid is not spot/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase,kraken")), /Unknown venue kraken/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase,coinbase")), /once/)
+  assert.throws(() => venueSelection(pair, undefined, at("venues=coinbase")), /Compare 2 to 12/)
+  assert.equal(selectionHref(pair, "perpetual", ["hyperliquid"]), "/markets/BTC-USD/hyperliquid")
+  assert.equal(selectionHref(pair, "spot", ["coinbase", "binance-usdc"]), "/markets/BTC-USD?type=spot&venues=coinbase,binance-usdc")
+  assert.throws(() => selectionHref(pair, "spot", ["hyperliquid"]), /not spot/)
+  assert.throws(() => selectionHref(pair, "spot", []), /at least one/)
+  // Company colours, with the palette only for venues that have no brand colour.
+  assert.equal(venueColor(pair, "binance-usdc"), "var(--venue-binance)")
+  assert.throws(() => venueColor(pair, "kraken"), /not in BTC-USD/)
+  // Recorded Ethereum pools are named by protocol, then fee tier.
+  assert.deepEqual(["uniswap-v3-5bps", "sushiswap"].map(brandOf), ["uniswap", "sushiswap"])
+})
+
+test("a dragged panel takes the target's place and rejects unknown panels", () => {
+  const order = ["stats", "price", "books", "quotes", "depth", "trades"] as const
+  assert.deepEqual(movePane([...order], "trades", "price"), ["stats", "trades", "price", "books", "quotes", "depth"])
+  assert.deepEqual(movePane([...order], "price", "depth"), ["stats", "books", "quotes", "depth", "price", "trades"])
+  assert.throws(() => movePane([...order], "chart", "price"), /Unknown panel chart/)
 })
