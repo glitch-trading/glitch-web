@@ -23,7 +23,6 @@ export interface Pair {
 }
 
 export interface Catalog {
-  mock: boolean
   disabled: boolean
   comparison: string | null
   pairs: Pair[]
@@ -31,7 +30,7 @@ export interface Catalog {
 
 type Status = "ok" | "stale" | "missing" | "not_supported"
 export type QuoteStatus = Status | "insufficient_depth"
-export type MarketData<T> = { mock: boolean; status: Status; source_time_ms: number | null; data: T | null }
+export type MarketData<T> = { status: Status; source_time_ms: number | null; data: T | null }
 
 export type Level = { price: number; size: number }
 export type Book = { bids: Level[]; asks: Level[]; mid: number; imbalance: number }
@@ -137,13 +136,11 @@ async function get(path: string, signal: AbortSignal) {
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("Market data endpoint returned a non-JSON response.")
   }
-  const value = object(await response.json())
-  if (typeof value.mock !== "boolean") invalid()
-  return { value, mock: value.mock }
+  return object(await response.json())
 }
 
 export async function getCatalog(path: string, signal: AbortSignal): Promise<Catalog> {
-  const { value, mock } = await get(path, signal)
+  const value = await get(path, signal)
   const displayNames = new Map([["hyperliquid", "Hyperliquid"], ["binance", "Binance"], ["coinbase", "Coinbase"]])
   const pairs = list(value.markets, row => {
     const base = text(row.base), quote = text(row.quote)
@@ -163,14 +160,14 @@ export async function getCatalog(path: string, signal: AbortSignal): Promise<Cat
       }),
     }
   })
-  return { mock, pairs, disabled: value.status === "not_supported", comparison: value.comparison == null ? null : text(value.comparison) }
+  return { pairs, disabled: value.status === "not_supported", comparison: value.comparison == null ? null : text(value.comparison) }
 }
 
 function reader<T>(parse: (value: Record<string, unknown>) => T) {
   return async (path: string, signal: AbortSignal): Promise<MarketData<T>> => {
-    const { value, mock } = await get(path, signal)
+    const value = await get(path, signal)
     const freshness = value.status === undefined ? "ok" : status(value.status)
-    return { mock, status: freshness, source_time_ms: sourceTime(value.source_time_ms),
+    return { status: freshness, source_time_ms: sourceTime(value.source_time_ms),
       data: freshness === "missing" || freshness === "not_supported" ? null : parse(value) }
   }
 }

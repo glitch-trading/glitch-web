@@ -7,7 +7,7 @@ test("live and archive views show separate statuses and escape venue text", asyn
   const vite = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" })
   try {
     const { renderFeedTableFixture } = await vite.ssrLoadModule("/tests/feed-table-fixture.tsx")
-    const { live, mock, archive } = await renderFeedTableFixture()
+    const { live, archive } = await renderFeedTableFixture()
     for (const [view, html] of Object.entries({ live, archive })) {
       const badges = [...html.matchAll(/<span[^>]*data-slot="badge"[^>]*>([^<]*)<\/span>/g)].map(match => match[1])
       const golden = await readFile(new URL(`./fixtures/${view}-table-badges.html`, import.meta.url), "utf8")
@@ -17,7 +17,6 @@ test("live and archive views show separate statuses and escape venue text", asyn
     }
     assert.match(live, /Binance WebSocket collection is disabled/)
     assert.match(live, /href="https:\/\/www\.binance\.com\/en\/about-legal\/terms"/)
-    assert.doesNotMatch(mock, /Binance WebSocket collection/)
     for (const label of ["Venue", "Instrument", "Interval", "Live status"]) {
       assert.match(live, new RegExp(`<label[^>]*>${label}</label>`))
     }

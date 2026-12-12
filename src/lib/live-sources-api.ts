@@ -72,12 +72,12 @@ function isSource(row: unknown): row is Source {
     && Array.isArray(row.streams) && row.streams.every(isStream)
 }
 
-export async function readLiveSources(path: string, signal: AbortSignal): Promise<{ venues: Source[]; mock: boolean }> {
+export async function readLiveSources(path: string, signal: AbortSignal): Promise<{ venues: Source[] }> {
   const response = await fetch(path, { signal })
   if (!response.ok) throw new Error(`Request failed (HTTP ${response.status}).`)
   const body: unknown = await response.json()
-  if (!isObject(body) || typeof body.mock !== "boolean" || !Array.isArray(body.venues) || !body.venues.every(isSource)) {
+  if (!isObject(body) || !Array.isArray(body.venues) || !body.venues.every(isSource)) {
     throw new Error("Invalid live source status response.")
   }
-  return { venues: body.venues, mock: body.mock }
+  return { venues: body.venues }
 }

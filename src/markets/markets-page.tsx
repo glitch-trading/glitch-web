@@ -28,7 +28,6 @@ export function MarketsPage({ route, navigate }: {
           {route.pair && <h2 className="break-all text-2xl font-semibold tracking-tight">{pair?.label ?? route.pair}</h2>}
           {pair?.class === "rwa" && <Badge variant="outline">RWA</Badge>}
           {venue && <Badge variant="secondary">{venueKinds[venue.kind]}</Badge>}
-          {data?.mock && <Badge variant="outline">MOCK DATA</Badge>}
         </div>
         <p className="text-sm text-muted-foreground">{venue ? `${venue.name} · ${venue.instrument} · ${venue.symbol} · ${venue.nativeQuote}` : archiveOnly ? "Historical datasets" : pair ? "Cross-venue quotes and liquidity" : "Compare quotes and liquidity across venues, or inspect a single market."}</p>
       </div>

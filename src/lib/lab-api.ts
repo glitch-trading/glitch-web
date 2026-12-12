@@ -99,7 +99,7 @@ export async function readLab<P extends LabPath>(path: P, signal: AbortSignal) {
   const endpoint = isRunPath(path) ? `/runs/${path.slice("/run/".length)}` : path
   const response = await fetch(`/api/lab${endpoint}`, { signal })
   const json = response.headers.get("content-type")?.includes("application/json")
-  if (!json && response.status === 404) return { data: null, mock: false, raw: "" }
+  if (!json && response.status === 404) return { data: null, raw: "" }
   if (!json || (!response.ok && response.status !== 404)) {
     throw new Error(`Lab API returned HTTP ${response.status}.`)
   }
@@ -109,7 +109,6 @@ export async function readLab<P extends LabPath>(path: P, signal: AbortSignal) {
     typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value)
       ? context?.source ?? value
       : value,
-  ) as LabReports[P] & { mock?: boolean }
-  const mock = data.mock === true
-  return response.status === 404 ? { data: null, mock, raw: "" } : { data, mock, raw }
+  ) as LabReports[P]
+  return response.status === 404 ? { data: null, raw: "" } : { data, raw }
 }

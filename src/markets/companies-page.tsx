@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -29,8 +28,8 @@ type Profile = Summary & {
   equity_identifier?: Fact; related_markets: Link[]
 }
 type Article = { title: string; link: string; published: number; source: string }
-type List = { mock: boolean; companies: Summary[]; enabled: boolean }
-type Detail = { mock: boolean; company: Profile; recent_news: Article[] | null }
+type List = { companies: Summary[]; enabled: boolean }
+type Detail = { company: Profile; recent_news: Article[] | null }
 
 function ExternalLink({ url, label }: { url: string; label: string }) {
   // News links are external input and may come from a separately configured feed.
@@ -112,7 +111,6 @@ export function CompaniesPage({ id }: { id: string | null }) {
 
   const data = current?.data
   return <>
-    {data?.mock && <div><Badge variant="outline">MOCK DATA</Badge></div>}
     {!id && <div className="flex flex-wrap gap-2">
       <Input aria-label="Search companies" placeholder="Search companies" className="max-w-sm" value={query} maxLength={120} onChange={event => setQuery(event.target.value)} />
       <Select value={type} onValueChange={setType}><SelectTrigger aria-label="Company type"><SelectValue /></SelectTrigger>

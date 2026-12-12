@@ -7,10 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { readRestSettings, type Connector, type CreateFeed } from "@/lib/feeds-api"
 import { RestSettingsFields } from "./rest-settings-fields"
 
-export function AddFeed({ connectors, create, testEndpoint }: {
+export function AddFeed({ connectors, create }: {
   connectors: () => Promise<Connector[]>
   create: (input: CreateFeed[]) => Promise<void>
-  testEndpoint?: (input: CreateFeed) => Promise<Record<string, unknown>[]>
 }) {
   const [open, setOpen] = useState(false)
   const [choices, setChoices] = useState<Connector[]>([])
@@ -18,10 +17,8 @@ export function AddFeed({ connectors, create, testEndpoint }: {
   const [instrument, setInstrument] = useState("")
   const [listedInstruments, setListedInstruments] = useState<string[]>([])
   const [intervals, setIntervals] = useState<number[]>([])
-  const [keepFresh, setKeepFresh] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
-  const [pending, setPending] = useState<"test" | "create" | null>(null)
-  const [sample, setSample] = useState<Record<string, unknown>[] | null>(null)
+  const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const connector = choices.find(choice => choice.kind === kind)
   const instrumentSchema = connector?.params_schema.properties.instrument
@@ -36,7 +33,6 @@ export function AddFeed({ connectors, create, testEndpoint }: {
   const canCreate = connector && count > 0 && count <= 16 && (!terms || acceptedTerms) && !pending
 
   function toggle<T>(values: T[], value: T, checked: boolean | "indeterminate") {
-    setSample(null)
     return checked === true ? [...values, value] : values.filter(existing => existing !== value)
   }
 
@@ -58,9 +54,7 @@ export function AddFeed({ connectors, create, testEndpoint }: {
     event.preventDefault()
     if (!canCreate) return
     const fields = new FormData(event.currentTarget)
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "test" ? "test" : "create"
-    setPending(action)
-    setSample(null)
+    setPending(true)
     setError("")
     try {
       if (new Set(instruments).size !== instruments.length) {
@@ -85,24 +79,18 @@ export function AddFeed({ connectors, create, testEndpoint }: {
       const inputs = instruments.flatMap(instrument => orderedIntervals.map(interval_minutes => ({
         connector: connector.kind, instrument, interval_minutes, start,
         ...(typeof authRef === "string" && authRef && { auth_ref: authRef }),
-        ...(keepFresh && { keep_fresh: true }),
         ...(rest_settings && { rest_settings }),
         ...(terms && { terms_acceptance: terms.version }),
         ...(connector.params_schema.properties.endpoint && { endpoint: String(fields.get("endpoint")) }),
       }))).map((input, index): CreateFeed => ({
         ...input, id: count === 1 ? id : `${id}-${index + 1}`,
       }))
-      if (action === "test" && testEndpoint) {
-        const [first] = inputs
-        if (first) setSample(await testEndpoint(first))
-      } else {
-        await create(inputs)
-        setOpen(false)
-      }
+      await create(inputs)
+      setOpen(false)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
     } finally {
-      setPending(null)
+      setPending(false)
     }
   }
 
@@ -110,10 +98,8 @@ export function AddFeed({ connectors, create, testEndpoint }: {
     <Dialog open={open} onOpenChange={next => {
       if (pending) return
       if (next) {
-        setKeepFresh(false)
         setAcceptedTerms(false)
         setChoices([])
-        setSample(null)
         setKind("")
         setInstrument("")
         setListedInstruments([])
@@ -128,13 +114,11 @@ export function AddFeed({ connectors, create, testEndpoint }: {
           <DialogTitle>Add feed</DialogTitle>
           <DialogDescription>Create one feed for each selected pair and interval combination.</DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" onChange={() => setSample(null)} onSubmit={event => void submit(event)}>
+        <form className="grid gap-4" onSubmit={event => void submit(event)}>
           <div className="grid gap-1.5">
             <label htmlFor="feed-connector">Connector</label>
-            <Select value={kind} disabled={pending !== null || choices.length === 0} onValueChange={value => {
-              setKeepFresh(false)
+            <Select value={kind} disabled={pending || choices.length === 0} onValueChange={value => {
               setAcceptedTerms(false)
-              setSample(null)
               setKind(value)
               setInstrument("")
               setListedInstruments([])
@@ -148,17 +132,17 @@ export function AddFeed({ connectors, create, testEndpoint }: {
             <>
               {connector.params_schema.properties.endpoint ? (
                 <label className="grid gap-1.5">{connector.params_schema.properties.endpoint.title ?? "HTTPS endpoint"}
-                  <Input name="endpoint" type="url" placeholder={restSchema ? "https://provider.example" : "https://provider.example/subgraph"} required disabled={pending !== null} />
-                  <span className="text-xs text-muted-foreground">Mock mode stores the URL and uses a simulated response. Use a public URL without credentials or query parameters.</span>
+                  <Input name="endpoint" type="url" placeholder={restSchema ? "https://provider.example" : "https://provider.example/subgraph"} required disabled={pending} />
+                  <span className="text-xs text-muted-foreground">Use a public URL without credentials or query parameters.</span>
                 </label>
               ) : <p className="text-sm break-all text-muted-foreground">{connector.endpoint}</p>}
               {connector.params_schema.properties.auth_ref && <label className="grid gap-1.5">Auth reference (optional)
-                <Input name="auth_ref" placeholder="GLITCH_FEED_AUTH" pattern={connector.params_schema.properties.auth_ref.pattern} maxLength={64} disabled={pending !== null} />
-                <span className="text-xs text-muted-foreground">Enter the reference name only. Mock requests use fixtures.</span>
+                <Input name="auth_ref" placeholder="GLITCH_FEED_AUTH" pattern={connector.params_schema.properties.auth_ref.pattern} maxLength={64} disabled={pending} />
+                <span className="text-xs text-muted-foreground">Enter the reference name only.</span>
               </label>}
-              {restSchema && <RestSettingsFields defaults={Object.fromEntries(Object.entries(restSchema).map(([field, schema]) => [field, schema.default]))} disabled={pending !== null} />}
+              {restSchema && <RestSettingsFields defaults={Object.fromEntries(Object.entries(restSchema).map(([field, schema]) => [field, schema.default]))} disabled={pending} />}
               <label className="grid gap-1.5">Feed ID
-                <Input name="id" placeholder="user-btc-hourly" required disabled={pending !== null} pattern={connector.params_schema.properties.id.pattern} />
+                <Input name="id" placeholder="user-btc-hourly" required disabled={pending} pattern={connector.params_schema.properties.id.pattern} />
                 <span className="text-xs text-muted-foreground">Start with user- and use lowercase letters, digits, or hyphens.</span>
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -167,7 +151,7 @@ export function AddFeed({ connectors, create, testEndpoint }: {
                   {instrumentSchema && "enum" in instrumentSchema ? (
                     instrumentSchema.enum.map(value => (
                       <label key={value} className="flex items-center gap-2">
-                        <Checkbox checked={listedInstruments.includes(value)} disabled={pending !== null}
+                        <Checkbox checked={listedInstruments.includes(value)} disabled={pending}
                           onCheckedChange={checked => setListedInstruments(toggle(listedInstruments, value, checked))} />
                         {value}
                       </label>
@@ -177,7 +161,7 @@ export function AddFeed({ connectors, create, testEndpoint }: {
                       <Input aria-label={instrumentSchema.title === "Pool address" ? "Pool addresses" : "Pairs"}
                         aria-describedby="feed-pair-hint" placeholder={instrumentSchema.placeholder} value={instrument} required
                         autoCapitalize="off" spellCheck={false}
-                        onChange={event => setInstrument(instrumentSchema.title ? event.target.value.toLowerCase() : event.target.value.toUpperCase())} disabled={pending !== null} />
+                        onChange={event => setInstrument(instrumentSchema.title ? event.target.value.toLowerCase() : event.target.value.toUpperCase())} disabled={pending} />
                       <span id="feed-pair-hint" className="text-xs text-muted-foreground">
                         Separate entries with commas.{terms && " Use Binance symbols without separators."}
                       </span>
@@ -188,7 +172,7 @@ export function AddFeed({ connectors, create, testEndpoint }: {
                   <legend>Intervals</legend>
                   {connector.params_schema.properties.interval_minutes.enum.map(value => (
                     <label key={value} className="flex items-center gap-2">
-                      <Checkbox checked={intervals.includes(value)} disabled={pending !== null}
+                      <Checkbox checked={intervals.includes(value)} disabled={pending}
                         onCheckedChange={checked => setIntervals(toggle(intervals, value, checked))} />
                       {monthlyFunding ? "Hourly coverage" : `${value}m`}
                     </label>
@@ -198,15 +182,9 @@ export function AddFeed({ connectors, create, testEndpoint }: {
               {count > 16 ? <p role="status" className="text-sm">Select up to 16 combinations.</p>
                 : count > 1 && <p role="status" className="text-sm">{count} feeds will use ID suffixes -1 through -{count}.</p>}
               <label className="grid gap-1.5">Start date (UTC)
-                <Input type="date" name="start" min={connector.params_schema.properties.start.minimum_date} required disabled={pending !== null} />
+                <Input type="date" name="start" min={connector.params_schema.properties.start.minimum_date} required disabled={pending} />
               </label>
               {monthlyFunding && <p className="text-sm text-muted-foreground">Start on the first day of a month. Sync a completed UTC calendar month.</p>}
-              {connector.params_schema.properties.keep_fresh && (
-                <label className="flex items-center gap-2">
-                  <Checkbox checked={keepFresh} onCheckedChange={checked => setKeepFresh(checked === true)} disabled={pending !== null} />
-                  Keep fresh in mock mode
-                </label>
-              )}
               {terms && (
                 <div className="grid gap-2 rounded-md border border-border p-3 text-sm">
                   <p>{terms.text}</p>
@@ -214,7 +192,7 @@ export function AddFeed({ connectors, create, testEndpoint }: {
                     <a className="underline underline-offset-4" href={terms.url} target="_blank" rel="noreferrer">Dataset terms</a>
                   </div>
                   <label className="flex items-center gap-2">
-                    <Checkbox checked={acceptedTerms} onCheckedChange={checked => { setAcceptedTerms(checked === true); setSample(null) }} disabled={pending !== null} />
+                    <Checkbox checked={acceptedTerms} onCheckedChange={checked => setAcceptedTerms(checked === true)} disabled={pending} />
                     I accept the terms for these feeds.
                   </label>
                 </div>
@@ -222,13 +200,8 @@ export function AddFeed({ connectors, create, testEndpoint }: {
             </>
           )}
           {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
-          {sample && <section aria-label="Parsed mock sample" className="min-w-0">
-            <p role="status" className="text-sm">Parsed mock sample</p>
-            <pre className="max-h-32 overflow-auto rounded-md border p-2 text-xs">{JSON.stringify(sample, null, 2)}</pre>
-          </section>}
           <DialogFooter>
-            <Button type="submit" disabled={!canCreate}>{pending === "create" ? "Creating…" : count > 1 ? `Create ${count} feeds` : "Create feed"}</Button>
-            {testEndpoint && <Button type="submit" value="test" variant="outline" disabled={!canCreate}>{pending === "test" ? "Testing…" : count > 1 ? "Test first feed" : "Test endpoint"}</Button>}
+            <Button type="submit" disabled={!canCreate}>{pending ? "Creating…" : count > 1 ? `Create ${count} feeds` : "Create feed"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -31,7 +31,6 @@ interface Source {
 interface News {
   items: Article[]
   sources: Source[]
-  mock: boolean
   assets: string[]
   companies: string[]
   next_before: string | null
@@ -107,7 +106,7 @@ export function NewsPage({ params, navigate }: { params: URLSearchParams; naviga
   return <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">Headlines {data?.mock && <Badge variant="outline">MOCK</Badge>}</CardTitle>
+        <CardTitle>Headlines</CardTitle>
         <form className="flex flex-wrap gap-2" onSubmit={event => {
           event.preventDefault()
           const value = new FormData(event.currentTarget).get("q")
@@ -158,9 +157,7 @@ export function AssetHeadlines({ asset, assetClass }: { asset: string; assetClas
   const { data } = useMarket(path, getNews, 60_000)
   if (!data?.items.length) return null
   return <Card>
-    <CardHeader><CardTitle className="flex items-center gap-2">{asset} headlines
-      {data.mock && <Badge variant="outline">MOCK</Badge>}
-    </CardTitle></CardHeader>
+    <CardHeader><CardTitle>{asset} headlines</CardTitle></CardHeader>
     <CardContent className="space-y-3">
       <Headlines items={data.items.slice(0, 3)} sources={data.sources} now={data.as_of} />
       <Button variant="outline" size="sm" asChild><a href={`/markets/news?asset=${asset}`}>More {asset} headlines</a></Button>
