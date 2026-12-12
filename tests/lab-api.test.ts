@@ -20,28 +20,26 @@ test("requires the API and preserves unavailable reports and request errors", as
   assert.deepEqual(request.mock.calls[0].arguments, ["/api/lab/compare", { signal }])
 
   request.mock.mockImplementation(async () => Response.json({ error: "unavailable" }, { status: 404 }))
-  assert.deepEqual(await readLab("/compare", signal), { data: null, mock: false, raw: "" })
+  assert.deepEqual(await readLab("/compare", signal), { data: null, raw: "" })
 
   request.mock.mockImplementation(async () => Response.json({}, { status: 500 }))
   await assert.rejects(readLab("/compare", signal), /HTTP 500/)
 
-  request.mock.mockImplementation(async () => new Response('{"mock":true,"rows":[{"n":9007199254740993}]}', {
+  request.mock.mockImplementation(async () => new Response('{"rows":[{"n":9007199254740993}]}', {
     headers: { "content-type": "application/json" },
   }))
   const result = await readLab("/compare", signal)
   assert.equal(result.data?.rows[0].n, "9007199254740993")
-  assert.equal(result.mock, true)
 })
 
 test("run detail uses the router's singular URL and the plural API collection", async t => {
   const request = t.mock.method(globalThis, "fetch", async () =>
     new Response("<html></html>", { headers: { "content-type": "text/html" } }))
   const signal = new AbortController().signal
-  request.mock.mockImplementation(async () => Response.json({ kind: "native", mock: true }))
+  request.mock.mockImplementation(async () => Response.json({ kind: "native" }))
   const loaded = await readLab("/run/2", signal)
   assert.equal(loaded.data?.kind, "native")
-  assert.equal(loaded.mock, true)
   assert.deepEqual(request.mock.calls[0].arguments, ["/api/lab/runs/2", { signal }])
-  request.mock.mockImplementation(async () => Response.json({ mock: true }, { status: 404 }))
-  assert.deepEqual(await readLab("/run/3", signal), { data: null, mock: true, raw: "" })
+  request.mock.mockImplementation(async () => Response.json({}, { status: 404 }))
+  assert.deepEqual(await readLab("/run/3", signal), { data: null, raw: "" })
 })

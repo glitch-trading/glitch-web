@@ -19,7 +19,7 @@ const source = {
 }
 
 test("reads the service's configured sources and preserves blocked reasons", async context => {
-  const payload = { venues: [source], mock: false }
+  const payload = { venues: [source] }
   context.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, path)
     assert.equal(options.signal, signal)
@@ -30,14 +30,14 @@ test("reads the service's configured sources and preserves blocked reasons", asy
 
 test("rejects a blocked source without a reason", async context => {
   context.mock.method(globalThis, "fetch", async () =>
-    Response.json({ venues: [{ ...source, blocked_reason: null }], mock: false }))
+    Response.json({ venues: [{ ...source, blocked_reason: null }] }))
   await assert.rejects(readLiveSources(path, signal), /Invalid live source status response/)
 })
 
 test("rejects an unknown stream state", async context => {
   const streams = [{ ...source.streams[0], state: "paused", blocked_reason: null }]
   context.mock.method(globalThis, "fetch", async () =>
-    Response.json({ venues: [{ ...source, streams }], mock: false }))
+    Response.json({ venues: [{ ...source, streams }] }))
   await assert.rejects(readLiveSources(path, signal), /Invalid live source status response/)
 })
 

@@ -19,7 +19,7 @@ export type Service = {
   note: string | null
 }
 
-export type ServiceList = { services: Service[]; spec: string; mock: boolean }
+export type ServiceList = { services: Service[]; spec: string }
 export type Check = { name: string; ok: boolean; detail: string }
 export type CheckResult = { ok: boolean; checks: Check[] }
 
@@ -54,15 +54,14 @@ function isService(value: unknown): value is Service {
 
 export function parseServiceList(value: unknown): ServiceList {
   if (!record(value)) throw new Error("Services API returned an invalid service list")
-  const { services, spec, mock, ...extra } = value
-  if (Object.keys(extra).length || !Array.isArray(services) || !services.every(isService) || !specPath(spec)
-    || !(mock === undefined || typeof mock === "boolean")) {
+  const { services, spec, ...extra } = value
+  if (Object.keys(extra).length || !Array.isArray(services) || !services.every(isService) || !specPath(spec)) {
     throw new Error("Services API returned an invalid service list")
   }
   if (new Set(services.map(service => service.id)).size !== services.length) {
     throw new Error("Services API returned duplicate service IDs")
   }
-  return { services, spec, mock: mock === true }
+  return { services, spec }
 }
 
 function parseService(value: unknown): Service {

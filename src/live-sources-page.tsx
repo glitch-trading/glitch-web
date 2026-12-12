@@ -52,10 +52,7 @@ export function LiveSourcesPage() {
 
   return <Card className="min-w-0">
     <CardHeader>
-      <div className="flex flex-wrap items-center gap-2">
-        <CardTitle>WebSocket sources</CardTitle>
-        {data.mock && <Badge variant="outline">MOCK DATA</Badge>}
-      </div>
+      <CardTitle>WebSocket sources</CardTitle>
       <p className="text-sm text-muted-foreground">
         Public market streams recorded to the rolling archive. Latency is receipt time minus venue time.
       </p>

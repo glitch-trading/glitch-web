@@ -31,13 +31,13 @@ export function MarketsPage({ route, params, navigate }: {
   // Panels size against the window, not the screen: a market window can be narrow on a wide display.
   return <div className="@container grid min-w-0 gap-4">
     {error ? <MarketNotice error={error} /> : !data ? <Skeleton className="h-48 w-full" aria-label="Loading markets" />
-      : !route.pair ? <MarketIndex pairs={data.pairs} mock={data.mock} disabled={data.disabled} navigate={navigate} />
+      : !route.pair ? <MarketIndex pairs={data.pairs} disabled={data.disabled} navigate={navigate} />
       : !pair || (route.venue && !venue) ? <MarketNotice error="This market or venue is absent from the catalog." />
-      : <PairPage pair={pair} venue={venue} pairs={data.pairs} params={params} mock={data.mock} assumption={data.comparison} navigate={navigate} />}
+      : <PairPage pair={pair} venue={venue} pairs={data.pairs} params={params} assumption={data.comparison} navigate={navigate} />}
   </div>
 }
 
-function MarketIndex({ pairs, mock, disabled, navigate }: { pairs: Pair[]; mock: boolean; disabled: boolean; navigate: (href: string) => void }) {
+function MarketIndex({ pairs, disabled, navigate }: { pairs: Pair[]; disabled: boolean; navigate: (href: string) => void }) {
   const [assetClass, setAssetClass] = useState<AssetClassSelection>("all")
   const [query, setQuery] = useState("")
   const [asset, setAsset] = useState("")
@@ -52,7 +52,6 @@ function MarketIndex({ pairs, mock, disabled, navigate }: { pairs: Pair[]; mock:
   return <>
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="mr-auto text-2xl font-semibold tracking-tight">Markets</h2>
-      {mock && <Badge variant="outline">MOCK DATA</Badge>}
       <label className="relative">
         <span className="sr-only">Search markets</span>
         <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -86,8 +85,8 @@ function MarketIndex({ pairs, mock, disabled, navigate }: { pairs: Pair[]; mock:
   </>
 }
 
-function PairPage({ pair, venue, pairs, params, mock, assumption, navigate }: {
-  pair: Pair; venue: Venue | undefined; pairs: Pair[]; params: URLSearchParams; mock: boolean; assumption: string | null; navigate: (href: string) => void
+function PairPage({ pair, venue, pairs, params, assumption, navigate }: {
+  pair: Pair; venue: Venue | undefined; pairs: Pair[]; params: URLSearchParams; assumption: string | null; navigate: (href: string) => void
 }) {
   const layout = usePaneLayout()
   // Live venues get the market panels; archive-only venues link to their datasets.
@@ -110,7 +109,6 @@ function PairPage({ pair, venue, pairs, params, mock, assumption, navigate }: {
         <VenuePicker pair={livePair} selection={selection} navigate={navigate} />
       </>}
       {pair.class === "rwa" && <Badge variant="outline">RWA</Badge>}
-      {mock && <Badge variant="outline">MOCK DATA</Badge>}
       {selection && <div className="ml-auto"><PanesMenu available={availablePanes(selection.venues.length === 1)} closed={layout.closed} setClosed={layout.setClosed} /></div>}
     </nav>
     {venue && <p className="text-sm text-muted-foreground">{venue.name} · {venue.instrument} · {venue.symbol} · {venue.nativeQuote} · {venueKinds[venue.kind]}</p>}

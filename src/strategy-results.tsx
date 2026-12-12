@@ -5,11 +5,8 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Backtest, Point, RunState } from "@/lib/strategies-api"
 
-export function RunStatus({ state, mock }: { state: RunState; mock: boolean }) {
-  return <span className="inline-flex gap-2">
-    <Badge variant={state === "failed" ? "destructive" : "secondary"}>{state}</Badge>
-    {mock && <Badge variant="outline">MOCK</Badge>}
-  </span>
+export function RunStatus({ state }: { state: RunState }) {
+  return <Badge variant={state === "failed" ? "destructive" : "secondary"}>{state}</Badge>
 }
 
 function Series({ label, points, color }: { label: string; points: Point[]; color: string }) {
@@ -49,7 +46,7 @@ export function StrategyResult({ run }: { run: Backtest }) {
   const log = typeof run.log === "string" ? run.log : run.log.join("\n")
   return <Card className="min-w-0">
     <CardHeader>
-      <CardTitle className="flex flex-wrap items-center gap-2">Trial #{run.trial_number} <RunStatus state={run.state} mock={run.mock} /></CardTitle>
+      <CardTitle className="flex flex-wrap items-center gap-2">Trial #{run.trial_number} <RunStatus state={run.state} /></CardTitle>
     </CardHeader>
     <CardContent className="grid gap-5">
       {run.error && <p className="break-words text-sm text-destructive">{run.error}</p>}

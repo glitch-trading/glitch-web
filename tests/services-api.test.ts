@@ -12,9 +12,9 @@ const service = {
 }
 const list = { services: [service], spec: "reference/service-compatibility" }
 
-test("parses the service list, with or without the mock marker", () => {
-  assert.deepEqual(parseServiceList(list), { ...list, mock: false })
-  assert.equal(parseServiceList({ ...list, mock: true }).mock, true)
+test("parses the service list and rejects unknown fields", () => {
+  assert.deepEqual(parseServiceList(list), list)
+  assert.throws(() => parseServiceList({ ...list, mock: true }), /invalid service list/)
 })
 
 test("rejects an unknown protocol", () => {

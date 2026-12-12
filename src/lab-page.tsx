@@ -202,8 +202,5 @@ export function LabPage({ path, strategyId, declaration, includeEvidence }: Scop
   }, [path])
   if (error) return <Alert variant="destructive"><AlertTitle>Lab request failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
   if (!result) return <Skeleton className="h-64 w-full" />
-  return <>
-    {result.mock && <Alert><AlertTitle>MOCK DATA</AlertTitle><AlertDescription>Synthetic Lab records for offline review.</AlertDescription></Alert>}
-    <Report result={result} strategyId={strategyId} declaration={declaration} includeEvidence={includeEvidence} />
-  </>
+  return <Report result={result} strategyId={strategyId} declaration={declaration} includeEvidence={includeEvidence} />
 }

@@ -108,8 +108,8 @@ function StrategyList({ navigate }: { navigate: (href: string) => void }) {
   </div>
 }
 
-function BacktestForm({ feeds, mock, version, dirty, disabled, start }: {
-  feeds: BacktestArchive[]; mock: boolean; version: string; dirty: boolean; disabled: boolean; start: (form: FormData) => void
+function BacktestForm({ feeds, version, dirty, disabled, start }: {
+  feeds: BacktestArchive[]; version: string; dirty: boolean; disabled: boolean; start: (form: FormData) => void
 }) {
   const [selected, setFeed] = useState("")
   const [assetClass, setAssetClass] = useState<AssetClassSelection>("all")
@@ -119,7 +119,6 @@ function BacktestForm({ feeds, mock, version, dirty, disabled, start }: {
   const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16)
   return <Card>
     <CardHeader><CardTitle>Backtest <code className="text-sm">{version.slice(0, 12)}</code></CardTitle>
-      {mock && <Badge variant="outline" className="w-fit">MOCK</Badge>}
       <CardDescription>{dirty ? "This run uses the saved source. Save a new version to run your draft." : "Choose an hourly archive and UTC hours. The end is exclusive."}</CardDescription>
     </CardHeader>
     <CardContent>
@@ -146,10 +145,9 @@ function BacktestForm({ feeds, mock, version, dirty, disabled, start }: {
           <label className="grid gap-2 text-sm font-medium">Start (UTC)<Input name="start" type="datetime-local" step={3600} defaultValue={archive && utc(archive.start)} required /></label>
           <label className="grid gap-2 text-sm font-medium">End (UTC)<Input name="end" type="datetime-local" step={3600} defaultValue={archive && utc(archive.end)} required /></label>
         </div>
-        <label className="grid gap-2 text-sm font-medium">Fee (basis points)<Input key={String(mock)} name="fee_bps" type="number" step="any" min="0" aria-describedby="backtest-fee-range" defaultValue={mock ? "4.5" : undefined} required />
+        <label className="grid gap-2 text-sm font-medium">Fee (basis points)<Input name="fee_bps" type="number" step="any" min="0" aria-describedby="backtest-fee-range" required />
           <span id="backtest-fee-range" className="text-sm font-normal text-muted-foreground">0 or more, below 10,000.</span>
         </label>
-        {mock && <p className="text-sm text-muted-foreground">Mock replay assumes zero funding.</p>}
         <label className="grid gap-2 text-sm font-medium">Parameters (JSON)
           <textarea name="params" defaultValue="{}" required rows={3}
             className="rounded-md border bg-input/30 px-3 py-2 font-mono text-sm focus-visible:outline-ring" />
@@ -254,7 +252,6 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
   const [feeds, setFeeds] = useState<BacktestArchive[]>([])
-  const [mock, setMock] = useState(false)
   const [retry, setRetry] = useState(0)
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState("")
@@ -276,21 +273,18 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
       }
     }
     void load()
-    let timer: ReturnType<typeof setTimeout>
     async function loadArchives() {
       try {
-        const { archives, mock } = await api.archives()
+        const archives = await api.archives()
         if (closed) return
         setFeeds(archives)
-        setMock(mock)
         setFeedError(null)
-        if (mock && !archives.length) timer = setTimeout(() => { void loadArchives() }, 3000)
       } catch (error) {
         if (!closed) setFeedError(errorText(error))
       }
     }
     void loadArchives()
-    return () => { closed = true; clearTimeout(timer) }
+    return () => { closed = true }
   }, [id, retry])
 
   async function action(operation: () => Promise<void>) {
@@ -321,7 +315,7 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
     navigate(`${strategyHref(id)}?tab=backtests`)
   }
   const runOptions = (runs ?? []).map(run => ({
-    value: String(run.id), label: `#${run.trial_number} · ${run.state}${run.mock ? " · MOCK" : ""}`,
+    value: String(run.id), label: `#${run.trial_number} · ${run.state}`,
   }))
   const primary = selected || runOptions[0]?.value || ""
 
@@ -400,7 +394,7 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
       )}
       {tab === "backtests" && <div className="grid gap-2">
           <Failure error={feedError} />
-          <BacktestForm feeds={feeds} mock={mock} version={version} dirty={dirty && !historical} disabled={busy}
+          <BacktestForm feeds={feeds} version={version} dirty={dirty && !historical} disabled={busy}
             start={form => void action(async () => {
               const run = await api.start(id, parseBacktest(version, form))
               setSelected(String(run))
@@ -420,7 +414,7 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
               setComparison("")
               navigate(`${strategyHref(id)}?tab=backtests`)
             }}>Trial #{run.trial_number}</Button>
-            <RunStatus state={run.state} mock={run.mock} />
+            <RunStatus state={run.state} />
           </div>)}
         </CardContent>
       </Card>
@@ -455,7 +449,7 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
         {runs?.some(run => activeRun(run.state)) && <ul className="flex flex-wrap gap-3 text-sm" aria-label="Active trials">
           {runs.filter(run => activeRun(run.state)).map(run => <li key={run.id}>
             <Button type="button" variant="outline" size="sm" onClick={() => { setSelected(String(run.id)); if (comparison === String(run.id)) setComparison("") }}>
-              Trial #{run.trial_number} <RunStatus state={run.state} mock={run.mock} />
+              Trial #{run.trial_number} <RunStatus state={run.state} />
             </Button>
           </li>)}
         </ul>}
@@ -536,7 +530,7 @@ function DashboardRunList({ id }: { id: string }) {
     {!runs && !error && <Skeleton className="h-12" />}
     {runs?.length === 0 && <p>No backtests recorded.</p>}
     {runs?.map(run => <div key={run.id} className="flex items-center gap-2 text-sm">
-      <span>Trial #{run.trial_number}</span><RunStatus state={run.state} mock={run.mock} />
+      <span>Trial #{run.trial_number}</span><RunStatus state={run.state} />
     </div>)}
     <a className="justify-self-start text-sm underline" href={`${strategyHref(id)}?tab=backtests`}>Open backtests and compare runs</a>
   </>

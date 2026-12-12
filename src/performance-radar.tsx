@@ -1,5 +1,4 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart } from "recharts"
-import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -61,7 +60,6 @@ export function PerformanceRadar({ runs }: { runs: Backtest[] }) {
         {series.map(item => <li key={item.id} className="flex items-center gap-2">
           <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
           {item.label} · {item.run.summary?.trades} trades
-          {item.run.mock && <Badge variant="outline">MOCK</Badge>}
         </li>)}
       </ul>
     </CardHeader>

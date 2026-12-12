@@ -122,7 +122,6 @@ export function Page({ location, navigate, onTitle }: {
         rangeStart: list?.rangeStart ?? null,
         rangeEnd: list?.rangeEnd ?? null,
         presets: list?.presets ?? [],
-        mock: list?.mock === true || live?.mock === true || (jobs.status === "fulfilled" && jobs.value.mock === true),
         jobs: jobs.status === "fulfilled" ? jobs.value.jobs : [],
         cancelDisabledReason: jobs.status === "fulfilled" ? jobs.value.cancelDisabledReason : "Jobs API unavailable.",
         cancelRunning: jobs.status === "fulfilled" && jobs.value.cancelRunning,
@@ -131,7 +130,7 @@ export function Page({ location, navigate, onTitle }: {
       if (id) setDetail({ path, period, data: detail.status === "fulfilled" ? detail.value : null,
         error: detail.status === "rejected" ? message(detail.reason) : null })
       setLoadError(null)
-      return mode === "Feeds" || list?.mock === true || jobs.status === "rejected"
+      return mode === "Feeds" || jobs.status === "rejected"
         || detail.status === "rejected" || jobs.value.jobs.some(isActiveJob) || list?.datasets.some(feed => feed.status === "syncing") === true
     }, error => setLoadError(message(error)))
   }, [period, id, path, archive, mode, revision, study, strategy, liveSources, quality, marketPage, title])
@@ -179,7 +178,6 @@ export function Page({ location, navigate, onTitle }: {
               : liveSources ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><LiveSourcesPage /></Suspense>
               : quality ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><LabPage path="/series-quality" /></Suspense> : <>
             {snapshot && !jobsPage && <AssetClassFilter value={assetClass} onChange={setAssetClass} />}
-            {snapshot?.mock && <Alert><AlertTitle>MOCK DATA</AlertTitle><AlertDescription>Provider responses are generated offline.</AlertDescription></Alert>}
             {stalled.length > 0 && <Alert variant="destructive">
               <CircleAlert aria-hidden="true" /><AlertTitle>Stalled feeds</AlertTitle>
               <AlertDescription>{stalled.map(feed => `${feed.id} (${formatAge(feed.data_age_seconds)})`).join(", ")}</AlertDescription>
@@ -205,8 +203,8 @@ export function Page({ location, navigate, onTitle }: {
                 open={id => navigate(`/data/archive/${encodeURIComponent(id)}`)}
                 sync={id => void mutate(id, () => submitBackfill(id, period))} />
             ) : (
-              <FeedsPage mock={snapshot.mock} feeds={snapshot.feeds.filter(row => matchesAssetClass(row.feed.class, assetClass))} open={id => navigate(`/data/feeds/${encodeURIComponent(id)}`)}
-                addFeed={<AddFeed connectors={api.connectors} testEndpoint={snapshot.mock ? api.testEndpoint : undefined} create={async feeds => {
+              <FeedsPage feeds={snapshot.feeds.filter(row => matchesAssetClass(row.feed.class, assetClass))} open={id => navigate(`/data/feeds/${encodeURIComponent(id)}`)}
+                addFeed={<AddFeed connectors={api.connectors} create={async feeds => {
                   const [first, ...rest] = feeds
                   if (first && !rest.length) await api.create(first)
                   else await api.createBatch(feeds)
@@ -227,9 +225,6 @@ export function Page({ location, navigate, onTitle }: {
               refresh(value => value + 1)
             }} setFollowing={async following => {
               await api.setFollowing(id, following)
-              refresh(value => value + 1)
-            }} testEndpoint={api.testEndpoint} setSource={async source => {
-              await api.setSource(id, source)
               refresh(value => value + 1)
             }} setEnabled={async enabled => {
               await api.setEnabled(id, enabled)

@@ -75,7 +75,6 @@ interface HistoryPoint {
 export interface FeedDetail extends FeedSummary {
   rest_settings?: RestSettings
   archive_visible?: boolean
-  mock?: boolean
   jobs: Job[]
   history?: HistoryPoint[]
 }
@@ -94,14 +93,12 @@ export interface HealthEntry {
 
 export interface FeedList {
   datasets: DatasetSummary[]
-  mock: boolean
   rangeStart: string | null
   rangeEnd: string | null
   presets: { label: string; from: string }[]
 }
 
 interface JobList {
-  mock?: boolean
   jobs: Job[]
   cancelDisabledReason: string | null
   cancelRunning: boolean
@@ -133,12 +130,6 @@ export function readRestSettings(fields: FormData): RestSettings {
   }
 }
 
-export interface SourceEdit {
-  endpoint: string
-  auth_ref?: string
-  rest_settings?: RestSettings
-}
-
 export interface Connector {
   kind: string
   label: string
@@ -151,7 +142,6 @@ export interface Connector {
       endpoint?: { format: "uri"; title?: string }
       auth_ref?: { type: "string"; pattern: string }
       rest_settings?: { properties: Record<keyof RestSettings, { default: string }> }
-      keep_fresh?: { type: "boolean" }
       interval_minutes: { enum: number[] }
       start: { minimum_date: string }
     }
@@ -164,7 +154,6 @@ export interface CreateFeed {
   instrument: string
   interval_minutes: number
   start: string
-  keep_fresh?: boolean
   terms_acceptance?: string
   endpoint?: string
   auth_ref?: string
@@ -210,9 +199,8 @@ function isConnector(value: unknown): value is Connector {
   if (terms !== null && (!record(terms)
     || typeof terms.version !== "string" || typeof terms.text !== "string"
     || typeof terms.url !== "string" || !terms.url.startsWith("https://"))) return false
-  const { id, instrument, interval_minutes, start, endpoint, auth_ref, rest_settings, keep_fresh } = value.params_schema.properties
-  return (keep_fresh === undefined || (record(keep_fresh) && keep_fresh.type === "boolean"))
-    && record(id) && typeof id.pattern === "string"
+  const { id, instrument, interval_minutes, start, endpoint, auth_ref, rest_settings } = value.params_schema.properties
+  return record(id) && typeof id.pattern === "string"
     && record(instrument) && (instrument.title === undefined || typeof instrument.title === "string")
     && (instrument.placeholder === undefined || typeof instrument.placeholder === "string")
     && (auth_ref === undefined || (record(auth_ref) && auth_ref.type === "string" && typeof auth_ref.pattern === "string"))
@@ -308,7 +296,7 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
   const request = (path: string, init?: RequestInit) =>
     fetcher(path, { redirect: "error", cache: "no-store", ...init })
 
-  async function write(path: string, method: "POST" | "PATCH" | "DELETE", input?: CreateFeed | { feeds: CreateFeed[] } | { enabled: boolean } | SourceEdit | { following: boolean } | { label: string }) {
+  async function write(path: string, method: "POST" | "PATCH" | "DELETE", input?: CreateFeed | { feeds: CreateFeed[] } | { enabled: boolean } | { following: boolean } | { label: string }) {
     await body(await request(path, typeof input === "undefined" ? { method } : {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
     }))
@@ -320,16 +308,6 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
     },
     create: (input: CreateFeed) => write("/api/feeds", "POST", input),
     createBatch: (feeds: CreateFeed[]) => write("/api/feeds", "POST", { feeds }),
-    async testEndpoint(input: CreateFeed): Promise<Record<string, unknown>[]> {
-      const result = await body(await request("/api/connectors/test", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
-      }))
-      if (!record(result) || result.mock !== true || !Array.isArray(result.rows) || !result.rows.every(record)) {
-        throw new Error("Feed API returned an invalid mock sample")
-      }
-      return result.rows
-    },
-    setSource: (id: string, source: SourceEdit) => write(feedPath(id), "PATCH", source),
     setFollowing: (id: string, following: boolean) => write(`${feedPath(id)}/follow`, "PATCH", { following }),
     setEnabled: (id: string, enabled: boolean) => write(feedPath(id), "PATCH", { enabled }),
     remove: (id: string) => write(feedPath(id), "DELETE"),
@@ -337,7 +315,7 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
     removeDataset: (id: string) => write(feedPath(id, "datasets"), "DELETE"),
     async live() {
       const value = await body(await request("/api/feeds"))
-      return { feeds: listOf(value, "feeds", isFeed), mock: record(value) && value.mock === true }
+      return { feeds: listOf(value, "feeds", isFeed) }
     },
     async liveDetail(id: string): Promise<FeedDetail> {
       const result = await body(await request(feedPath(id)))
@@ -354,7 +332,6 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
       const value = await body(await request(`/api/datasets${periodQuery(period)}`))
       return {
         datasets: listOf(value, "datasets", isDataset),
-        mock: record(value) && value.mock === true,
         rangeStart: record(value) && typeof value.range_start === "string" ? value.range_start : null,
         rangeEnd: record(value) && typeof value.range_end === "string" ? value.range_end : null,
         presets: record(value) && Array.isArray(value.presets)
@@ -381,7 +358,6 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
       const result = await body(await request("/api/jobs"))
       return {
         jobs: listOf(result, "jobs", isJob),
-        ...(record(result) && result.mock === true ? { mock: true } : {}),
         cancelDisabledReason: record(result) && result.cancel_queued === true ? null : noCancel,
         cancelRunning: record(result) && result.cancel_running === true,
       }

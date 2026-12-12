@@ -73,7 +73,6 @@ export function ServicesPage({ navigate }: { navigate: (href: string) => void })
     <CardHeader>
       <div className="flex flex-wrap items-center gap-2">
         <CardTitle>Services</CardTitle>
-        {data.mock && <Badge variant="outline">MOCK DATA</Badge>}
         <a href={specHref(data.spec)} className="ml-auto flex items-center gap-1 text-sm underline underline-offset-4">
           Compatibility spec<ExternalLink className="size-3.5" aria-hidden="true" />
         </a>

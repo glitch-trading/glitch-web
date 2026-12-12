@@ -100,7 +100,7 @@ test("backtest fees accept zero and fractional fees below the exclusive cap", ()
 test("backtests accept numeric receipts, paginated trial metadata and actual cancellation responses", async () => {
   const request = parseBacktest(oldVersion, input(), now)
   const metadata = {
-    backtest_id: 53, strategy_id: strategyId, state: "running", trial_number: 52, mock: true,
+    backtest_id: 53, strategy_id: strategyId, state: "running", trial_number: 52,
     live_eligible: false, strategy_sha256: oldVersion, data_sha256: null, error: null,
     cancel_requested: false, feed_id: "hl-btc-1h",
   }
@@ -140,7 +140,6 @@ test("backtests accept numeric receipts, paginated trial metadata and actual can
   const runs = await client.runs(strategyId)
   assert.equal(runs.length, 52)
   assert.deepEqual(runs.slice(-2).map(run => run.state), ["cancelled", "failed"])
-  assert.equal((await client.run(id)).mock, true)
   Object.assign(run, {
     state: "done", data_sha256: sha256("data"), summary: { net_return: 0.035, max_drawdown: -0.01, trades: 1, sharpe: null },
     equity: [{ t: request.end, v: 103.5 }], drawdown: [{ t: request.end, v: -0.01 }],
@@ -169,7 +168,7 @@ test("radar metrics distinguish missing values from a valid zero", async () => {
   const zero = { key: "win_rate", label: "Win rate", value: 0, unit: "percent", score: 0, bound_low: 0, bound_high: 1, reason: null }
   const summary = { net_return: 0, max_drawdown: 0, trades: 1, sharpe: null, metrics: [absent, zero] }
   const client = createStrategiesClient(async () => Response.json({
-    state: "done", trial_number: 1, mock: true, live_eligible: false, error: null, log: "",
+    state: "done", trial_number: 1, live_eligible: false, error: null, log: "",
     strategy_sha256: oldVersion, data_sha256: oldVersion, summary, equity: [], drawdown: [], fills: [],
   }))
   assert.deepEqual((await client.run(1)).summary?.metrics, [absent, zero])
@@ -184,7 +183,7 @@ test("radar metrics distinguish missing values from a valid zero", async () => {
 test("uses the server's contiguous archive ranges and defaults", async () => {
   const end = now
   const start = end - 48 * 3_600_000
-  const catalog = { mock: true, archives: [
+  const catalog = { archives: [
     { id: "cb-btc-1h", start, end, ranges: [[start - 3_600_000, end]] },
   ] }
   const client = createStrategiesClient(async (path, request) => {
@@ -192,5 +191,6 @@ test("uses the server's contiguous archive ranges and defaults", async () => {
     assert.equal(request?.method, "GET")
     return Response.json(catalog)
   })
-  assert.deepEqual(await client.archives(), catalog)
+  assert.deepEqual(await client.archives(), catalog.archives)
+  await assert.rejects(createStrategiesClient(async () => Response.json(catalog.archives)).archives(), /invalid backtest archives/)
 })

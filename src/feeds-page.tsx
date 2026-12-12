@@ -12,8 +12,7 @@ function liveStatus(feed: FeedSummary) {
   return feed.enabled === false ? "disabled" : feed.follow_state
 }
 
-export function FeedsPage({ feeds, open, addFeed, mock }: {
-  mock: boolean
+export function FeedsPage({ feeds, open, addFeed }: {
   feeds: FeedSummary[]
   open: (id: string) => void
   addFeed: React.ReactNode
@@ -65,10 +64,10 @@ export function FeedsPage({ feeds, open, addFeed, mock }: {
         {controls}
       </CardHeader>
       <CardContent className="px-2 sm:px-5">
-        {!mock && <p className="mb-3 text-sm text-muted-foreground">
+        <p className="mb-3 text-sm text-muted-foreground">
           Binance WebSocket collection is disabled. To use it when available, the operator must first review and record acceptance of the{" "}
           <a className="underline underline-offset-2" href="https://www.binance.com/en/about-legal/terms" target="_blank" rel="noreferrer">Binance Terms of Use</a>.
-        </p>}
+        </p>
         <div className="overflow-hidden rounded-lg border">
           <DashboardTable data={filtered} columns={columns} empty="No feeds match these filters." openRow={row => open(row.feed.id)} />
         </div>

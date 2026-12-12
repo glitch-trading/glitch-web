@@ -51,7 +51,6 @@ export interface RunEntry {
   id: Id
   state: RunState
   trial_number: number
-  mock: boolean
 }
 
 export interface Point {
@@ -128,7 +127,7 @@ function detail(value: unknown): StrategyDetail {
 const states = ["queued", "running", "done", "failed", "cancelled"]
 function runFields(value: Record<string, unknown>) {
   return typeof value.state === "string" && states.includes(value.state)
-    && positive(value.trial_number) && typeof value.mock === "boolean"
+    && positive(value.trial_number)
 }
 
 function numeric(value: unknown): value is number | string {
@@ -274,14 +273,14 @@ export function createStrategiesClient(fetcher: typeof fetch = (...args) => fetc
     },
     async archives() {
       const result = await request("/backtests/archives")
-      if (!record(result) || typeof result.mock !== "boolean") invalid("backtest archives")
+      if (!record(result)) invalid("backtest archives")
       const archives = entries(result, "archives")
       if (!archives.every((archive): archive is BacktestArchive =>
         record(archive) && strategyId(archive.id) && (archive.class === undefined || isAssetClass(archive.class)) && Number.isSafeInteger(archive.start)
         && Number.isSafeInteger(archive.end) && Array.isArray(archive.ranges)
         && archive.ranges.every(range => Array.isArray(range) && range.length === 2 && range.every(Number.isSafeInteger)),
       )) invalid("backtest archives")
-      return { mock: result.mock, archives }
+      return archives
     },
     async start(id: string, input: BacktestInput) {
       const result = await request(`/strategies/${segment(id)}/backtests`, "POST", input)
@@ -297,7 +296,7 @@ export function createStrategiesClient(fetcher: typeof fetch = (...args) => fetc
         const page = entries(result, "backtests")
         for (const value of page) {
           if (!record(value) || !runFields(value) || !positive(value.backtest_id)) invalid("backtest list")
-          runs.push({ id: value.backtest_id, state: value.state, trial_number: value.trial_number, mock: value.mock } as RunEntry)
+          runs.push({ id: value.backtest_id, state: value.state, trial_number: value.trial_number } as RunEntry)
         }
         const next = result.next_before
         if (next !== null && (!page.length || (before !== null && next >= before))) invalid("backtest cursor")

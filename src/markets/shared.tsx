@@ -43,7 +43,6 @@ export function MarketResult<T>({ result, children }: {
   if (!response) return <Skeleton className="h-24 w-full" aria-label="Loading market data" />
   return <>
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      {response.mock && <Badge variant="outline">MOCK DATA</Badge>}
       {response.status !== "ok" && <Badge variant="secondary">{statusLabel[response.status]}</Badge>}
       {response.source_time_ms !== null && <span>Source {time(response.source_time_ms)}</span>}
     </div>
