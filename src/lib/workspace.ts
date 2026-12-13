@@ -94,17 +94,21 @@ export function back(state: Workspace, id: number): Workspace {
   return update(state, id, win => ({ index: Math.max(0, win.index - 1) }))
 }
 
+function focusAfterHiding(state: Workspace, id: number): Workspace {
+  if (state.focused !== id) return state
+  const visible = state.windows.filter(win => !win.minimized).sort((a, b) => b.z - a.z)
+  return { ...state, focused: visible[0]?.id ?? null }
+}
+
 export function close(state: Workspace, id: number): Workspace {
   const windows = state.windows.filter(win => win.id !== id)
   if (windows.length === state.windows.length) throw new Error(`unknown window ${id}`)
-  const visible = windows.filter(win => !win.minimized).sort((a, b) => b.z - a.z)
-  return { ...state, windows, focused: state.focused === id ? visible[0]?.id ?? null : state.focused }
+  return focusAfterHiding({ ...state, windows }, id)
 }
 
 export function minimize(state: Workspace, id: number): Workspace {
   const next = update(state, id, () => ({ minimized: true }))
-  const visible = next.windows.filter(win => !win.minimized).sort((a, b) => b.z - a.z)
-  return { ...next, focused: state.focused === id ? visible[0]?.id ?? null : state.focused }
+  return focusAfterHiding(next, id)
 }
 
 export function toggleMaximize(state: Workspace, id: number): Workspace {
