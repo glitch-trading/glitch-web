@@ -1,113 +1,119 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { eventHints, eventKinds, eventOptions, makeTrigger, triggerNames } from "./lib/strategy-trigger"
+import { riskNames } from "./lib/strategy-risk"
+import { getCatalog } from "@/markets/api"
+import { useMarket } from "@/markets/use-market"
+import { modes, modeNames, marketIds, type MarketSource } from "./lib/strategy-settings"
+import { statement, advancedNodes, statementDependencies } from "./lib/advanced-nodes"
+import { NodeIcon, StrategyNodeCard, type StrategyCard } from "./strategy-node-card"
+import { portNames, tradingCard, tradingCards } from "./lib/trading-card"
+import { useFeatures } from "./lib/availability"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
-  Background, Controls, Handle, MiniMap, Position, ReactFlow, addEdge, useEdgesState, useNodesState,
+  Background, BackgroundVariant, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow, addEdge, useEdgesState, useNodesState,
   type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance,
 } from "@xyflow/react"
-import { Check, Copy, FlaskConical, Plus, Save, Trash2 } from "lucide-react"
+import { TrashIcon as Trash2, LockSimpleIcon } from "@phosphor-icons/react"
 import "@xyflow/react/dist/style.css"
 import "./block-builder.css"
-import { BlockMarketChart } from "@/block-market-chart"
+import { Button } from "@/components/ui/button"
 import {
-  COMPARATORS, FIELDS, INDICATORS, MAX_BARS, compileGraph, dataProblem, label, output, slots,
-  type BlockData, type BlockGraph, type BlockKind, type Slot,
+  comparisonNames,
+  COMPARATORS, FIELDS, INDICATORS, MAX_BARS, compileGraph, COLUMN, ROW, output, slots,
+  type CodeSpan, type BlockData, type BlockGraph, type Slot,
 } from "@/lib/strategy-blocks"
 
 type FlowNode = Node<{ block: BlockData }, "block">
 
 const PALETTE: { group: string; entries: { label: string; data: BlockData }[] }[] = [
-  { group: "Sources", entries: [
+  { group: "Prices", entries: [
     { label: "Close price", data: { kind: "price", field: "close", ago: 0 } },
     { label: "Open price", data: { kind: "price", field: "open", ago: 0 } },
-    { label: "Number", data: { kind: "number", value: "0" } },
+    { label: "High price", data: { kind: "price", field: "high", ago: 0 } },
+    { label: "Low price", data: { kind: "price", field: "low", ago: 0 } },
+    { label: "Fixed value", data: { kind: "number", value: "0" } },
   ] },
   { group: "Indicators", entries: [
-    { label: "Highest", data: { kind: "indicator", fn: "highest", field: "high", bars: 24 } },
-    { label: "Lowest", data: { kind: "indicator", fn: "lowest", field: "low", bars: 24 } },
-    { label: "Mean", data: { kind: "indicator", fn: "mean", field: "close", bars: 24 } },
+    { label: "Highest high", data: { kind: "indicator", fn: "highest", field: "high", bars: 24 } },
+    { label: "Lowest low", data: { kind: "indicator", fn: "lowest", field: "low", bars: 24 } },
+    { label: "Moving average", data: { kind: "indicator", fn: "mean", field: "close", bars: 24 } },
+    { label: "RSI", data: { kind: "indicator", fn: "rsi", field: "close", bars: 14 } },
+    { label: "Weighted average", data: { kind: "indicator", fn: "wma", field: "close", bars: 20 } },
+    { label: "Std. deviation", data: { kind: "indicator", fn: "deviation", field: "close", bars: 20 } },
     { label: "Percent change", data: { kind: "indicator", fn: "change", field: "close", bars: 24 } },
   ] },
   { group: "Conditions", entries: [
-    { label: "Greater than", data: { kind: "compare", op: ">" } },
-    { label: "Less than", data: { kind: "compare", op: "<" } },
-    { label: "All", data: { kind: "all" } },
-    { label: "Any", data: { kind: "any" } },
+    { label: "Above", data: { kind: "compare", op: ">" } },
+    { label: "Below", data: { kind: "compare", op: "<" } },
+    { label: "All conditions", data: { kind: "all" } },
+    { label: "Any condition", data: { kind: "any" } },
     { label: "Not", data: { kind: "not" } },
   ] },
+  { group: "Risk controls", entries: [
+    { label: "Stop loss", data: { kind: "risk", control: "stop_loss", limit: 2 } },
+    { label: "Take profit", data: { kind: "risk", control: "take_profit", limit: 5 } },
+    { label: "Max holding time", data: { kind: "risk", control: "max_hold", limit: 24 } },
+  ] },
   { group: "Signals", entries: [
-    { label: "Long", data: { kind: "signal", side: "long" } },
-    { label: "Short", data: { kind: "signal", side: "short" } },
+    { label: "Go long", data: { kind: "signal", side: "long" } },
+    { label: "Go short", data: { kind: "signal", side: "short" } },
   ] },
 ]
 
-type Family = "source" | "indicator" | "condition" | "action" | "var"
-const FAMILY: Record<BlockKind, Family> = {
-  price: "source", indicator: "indicator", number: "var",
-  compare: "condition", all: "condition", any: "condition", not: "condition", signal: "action",
-}
-
 const INDICATOR_NAMES: Record<(typeof INDICATORS)[number], string> = {
-  highest: "highest", lowest: "lowest", mean: "mean", change: "% change",
+  wma: "Weighted average", rsi: "RSI", deviation: "Standard deviation", highest: "highest", lowest: "lowest", mean: "mean", change: "% change",
 }
 
-function badge(block: BlockData): string {
-  switch (block.kind) {
-    case "price": return block.field
-    case "indicator": return block.fn
-    case "number": return "const"
-    case "compare": return block.op
-    case "all":
-    case "any":
-    case "not": return block.kind
-    case "signal": return block.side
-    default: { const never: never = block; throw new Error(`Unhandled block ${JSON.stringify(never)}`) }
-  }
-}
+const NodeErrors = createContext<ReadonlyMap<string, string> | undefined>(undefined)
+const Cards = createContext<ReadonlyMap<string, StrategyCard>>(new Map())
+const numeric = "var(--color-cyan)"
+const logical = "var(--color-accent)"
 
-const HEADER_HEIGHT = 24
-const SLOT_STRIDE = 18
-const BODY_TOP_PADDING = 8
-
-function BlockView({ data, selected }: NodeProps<FlowNode>) {
+function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
+  const problem = useContext(NodeErrors)?.get(id)
+  const card = useContext(Cards).get(id)
+  if (!card) return null
   const block = data.block
-  const family = FAMILY[block.kind]
   const inputs = slots(block)
-  const problem = dataProblem(block)
-  const border = selected ? "var(--color-accent)" : problem ? "var(--color-danger)" : "var(--color-border)"
-  return <div className="relative rounded-lg border bg-(--color-surface) text-xs" style={{ borderColor: border, minWidth: 180 }}>
-    <div className="flex items-center justify-between gap-3 rounded-t-lg px-3 py-1.5 text-[10px] font-medium tracking-wider uppercase"
-      style={{ background: `var(--kind-${family}-bg)`, color: `var(--kind-${family}-fg)`, height: HEADER_HEIGHT }}>
-      <span>{block.kind}</span>
-      <span className="opacity-70">{badge(block)}</span>
-    </div>
-    <div className="px-3 py-2 text-(--color-text)"
-      style={inputs.length ? { paddingLeft: 48, minHeight: BODY_TOP_PADDING * 2 + inputs.length * SLOT_STRIDE } : undefined}>
-      {label(block)}
-      {inputs.map((slot, index) => <div key={`${slot.handle}-label`} aria-hidden="true"
-        className="pointer-events-none absolute text-[9px] text-(--color-muted)"
-        style={{ left: 10, top: HEADER_HEIGHT + BODY_TOP_PADDING + index * SLOT_STRIDE }}>{slot.handle}</div>)}
-    </div>
-    {inputs.map((slot, index) => <Handle key={slot.handle} id={slot.handle} type="target" position={Position.Left}
-      title={`${slot.handle}: ${slot.accepts}${slot.many ? ", several" : ""}`}
-      style={{ top: HEADER_HEIGHT + BODY_TOP_PADDING + index * SLOT_STRIDE + 4, background: "var(--color-accent)" }} />)}
-    {output(block) && <Handle id="out" type="source" position={Position.Right} title={output(block) ?? undefined}
-      style={{ background: "var(--color-accent)" }} />}
-  </div>
+  const port = output(block)
+  return <StrategyNodeCard node={card} style={{ width: 208, minHeight: 120 }} selected={selected} problem={problem}>
+    {inputs.map(({ handle, accepts, many }, index) => {
+      const color = accepts === "number" ? numeric : logical
+      const top = (50 + (index - (inputs.length - 1) / 2) * 28) + "%"
+      return <div key={handle}>
+        <span aria-hidden className="strategy-port" style={{ top, color }}>{portNames[handle]}</span>
+        <Handle id={handle} type="target" position={Position.Left} style={{ top, background: color }}
+          title={portNames[handle] + " · " + accepts + (many ? ", several" : "")} />
+      </div>
+    })}
+    {["trigger", "risk", "python", "action", "indicator", "price"].includes(block.kind) && <Handle id="read" type="target" position={Position.Left} isConnectable={false} style={{ opacity: 0 }} />}
+    {["trigger", "risk", "source", "python", "signal"].includes(block.kind) && <Handle id="write" type="source"
+      position={Position.Right} isConnectable={false} style={{ opacity: 0 }} />}
+    {port && <Handle id="out" type="source" position={Position.Right} title={port}
+      style={{ background: port === "number" ? numeric : logical }} />}
+  </StrategyNodeCard>
+}
+
+function dependency(edge: Edge): Edge {
+  const color = edge.target !== "action" && ["read", "a", "b"].includes(edge.targetHandle ?? "") ? numeric : logical
+  return {
+    ...edge, style: { stroke: color, strokeOpacity: edge.selected ? 1 : 0.65, strokeWidth: edge.selected ? 2.5 : 1.3 },
+    markerEnd: { type: MarkerType.ArrowClosed, color, width: 9, height: 9 },
+  }
 }
 
 const nodeTypes = { block: BlockView }
 
 function toFlow(graph: BlockGraph): { nodes: FlowNode[]; edges: Edge[] } {
   return {
-    nodes: graph.nodes.map(({ id, position, data }) => ({ id, position, type: "block", data: { block: data } })),
+    nodes: graph.nodes.map(({ id, position, data }) => ({ id, position, type: "block", deletable: !["source", "trigger", "action"].includes(data.kind), data: { block: data } })),
     edges: graph.edges.map(({ id, source, target, targetHandle }) => ({ id, source, target, targetHandle })),
   }
 }
 
-const SLOTS: readonly Slot[] = ["a", "b", "input", "inputs", "trigger"]
+const SLOTS: readonly Slot[] = ["a", "b", "input", "inputs", "trigger", "test", "yes", "no"]
 
-function toGraph(name: string, nodes: FlowNode[], edges: Edge[]): BlockGraph {
+function toGraph(nodes: FlowNode[], edges: Edge[]): BlockGraph {
   return {
-    name,
     nodes: nodes.map(({ id, position, data }) => ({ id, position, data: data.block })),
     edges: edges.map(({ id, source, target, targetHandle }) => {
       const slot = SLOTS.find(item => item === targetHandle)
@@ -117,28 +123,42 @@ function toGraph(name: string, nodes: FlowNode[], edges: Edge[]): BlockGraph {
   }
 }
 
-export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBacktest }: {
+export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHighlight }: {
+  onOpen: (offset: number) => void
+  onHighlight?: (range: CodeSpan | null) => void
   graph: BlockGraph; readOnly: boolean; onChange: (source: string) => void; onIssues: (issues: string[]) => void
-  onSave?: (() => void) | null; onBacktest?: () => void
 }) {
   const initial = useMemo(() => toFlow(graph), [graph])
-  const [name, setName] = useState(graph.name)
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges)
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState<"inspector" | "python">("inspector")
-  const [showCandles, setShowCandles] = useState(false)
-  const [candleFeed, setCandleFeed] = useState("")
+  const [palette, setPalette] = useState(false)
   const next = useRef(Math.max(0, ...graph.nodes.map(node => Number(node.id.replace(/^n/, "")) || 0)) + 1)
   const report = useRef({ onChange, onIssues })
   const flow = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null)
   useEffect(() => { report.current = { onChange, onIssues } }, [onChange, onIssues])
 
-  const compiled = useMemo(() => compileGraph(toGraph(name, nodes, edges)), [name, nodes, edges])
+  const currentGraph = useMemo(() => toGraph(nodes, edges), [nodes, edges])
+  const compiled = useMemo(() => compileGraph(currentGraph), [currentGraph])
+  const cards = useMemo(() => tradingCards(currentGraph), [currentGraph])
+  const target = nodes.find(node => node.data.block.kind === "action")?.data.block
+  const dependencies = useMemo(() => [
+    ...edges.map(dependency),
+    ...statementDependencies(currentGraph).map(edge => dependency({
+      ...edge, id: "read-" + edge.source + "-" + edge.target, sourceHandle: "write", targetHandle: "read",
+      selectable: false, deletable: false, labelStyle: { fill: numeric, fontSize: 10 }, labelBgStyle: { fill: "var(--color-bg)" },
+    })),
+  ], [edges, currentGraph])
+  const rules = compiled.ok ? compiled.rules : []
+  const previous = useRef(compiled.ok ? compiled.source : null)
+  const nodeErrors = compiled.ok ? undefined : compiled.nodeErrors
   const issues = useMemo(() => compiled.ok ? [] : compiled.errors, [compiled])
   useEffect(() => {
     report.current.onIssues(issues)
-    if (compiled.ok) report.current.onChange(compiled.source)
+    if (compiled.ok && compiled.source !== previous.current) {
+      previous.current = compiled.source
+      report.current.onChange(compiled.source)
+    }
   }, [compiled, issues])
   useEffect(() => () => report.current.onIssues([]), [])
 
@@ -157,17 +177,22 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
       slot.many ? current : current.filter(edge => !(edge.target === connection.target && edge.targetHandle === slot.handle))))
   }
   function add(data: BlockData) {
+    setPalette(false)
     const id = `n${next.current++}`
     const column = data.kind === "signal" ? 3 : data.kind === "price" || data.kind === "indicator" || data.kind === "number" ? 0 : 1.5
+    const prior = nodes.findLast(node => node.data.block.kind === "python")
+    const adjacent = data.kind === "python" && prior && prior.position.x < 2 * COLUMN
+    const position = adjacent ? { x: prior.position.x + COLUMN, y: prior.position.y }
+      : { x: data.kind === "python" ? 0 : column * COLUMN, y: nodes.length ? Math.max(...nodes.map(node => node.position.y)) + ROW : 0 }
     setNodes(current => [...current.map(node => ({ ...node, selected: false })), {
       id, type: "block", data: { block: data }, selected: true,
-      position: { x: column * 260, y: current.length ? Math.max(...current.map(node => node.position.y)) + 120 : 0 },
+      position,
     }])
     setSelected(id)
-    setTab("inspector")
-    requestAnimationFrame(() => void flow.current?.fitView({ padding: 0.15 }))
+    requestAnimationFrame(() => void flow.current?.fitView({ padding: 0.075 }))
   }
   function remove(id: string) {
+    if (byId.get(id)?.deletable === false) return
     setNodes(current => current.filter(node => node.id !== id))
     setEdges(current => current.filter(edge => edge.source !== id && edge.target !== id))
     setSelected(null)
@@ -175,146 +200,134 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onSave, onBac
   function update(block: BlockData) {
     setNodes(current => current.map(node => node.id === selected ? { ...node, data: { block } } : node))
   }
+  function focusRequired(kind: "source" | "trigger" | "action") {
+    setPalette(false)
+    const node = nodes.find(item => item.data.block.kind === kind)
+    if (!node) return
+    setNodes(current => current.map(item => ({ ...item, selected: item.id === node.id })))
+    setSelected(node.id)
+    void flow.current?.fitView({ padding: 0.075, duration: 180 })
+  }
   const active = selected ? byId.get(selected) : undefined
+  const [hover, setHover] = useState<string | null>(null)
+  const range = compiled.ok ? compiled.ranges.get(hover ?? selected ?? "") : undefined
+  const from = range?.from
+  const to = range?.to
+  useEffect(() => {
+    onHighlight?.(from === undefined || to === undefined ? null : { from, to })
+  }, [onHighlight, from, to])
+  const canvas = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = canvas.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth && element.clientHeight) void flow.current?.fitView({ padding: 0.075 })
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
-  return <div className="@container block-builder flex h-full min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-xl border">
-    <TopBar name={name} setName={setName} readOnly={readOnly} issues={issues}
-      showPython={() => { setTab("python"); setShowCandles(false) }}
-      showCandles={showCandles} toggleCandles={() => setShowCandles(value => !value)}
-      onSave={onSave} onBacktest={onBacktest} />
-    {showCandles && <BlockMarketChart selected={candleFeed} onSelect={setCandleFeed} />}
-    <div className={showCandles ? "hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden @3xl:flex-row"}>
-      <NodePalette disabled={readOnly} onAdd={add} />
-      <div className="relative min-h-48 flex-1 bg-(--color-bg)" role="region" aria-label="Block canvas">
-        <ReactFlow<FlowNode, Edge> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.15 }}
+  return <div className="@container block-builder flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border">
+    <div data-split={!!onHighlight} className="flex min-h-0 flex-1 flex-col overflow-hidden @3xl:flex-row">
+      {(!onHighlight || palette) && <NodePalette disabled={readOnly} onAdd={add} focus={focusRequired} />}
+      <div ref={canvas} className="relative min-h-32 flex-1 bg-(--color-bg)" role="region" aria-label="Block canvas">
+        <NodeErrors.Provider value={nodeErrors}>
+        <Cards.Provider value={cards}>
+        <ReactFlow<FlowNode, Edge> nodes={nodes} edges={dependencies} nodeTypes={nodeTypes} minZoom={0.2} fitView fitViewOptions={{ padding: 0.075 }}
           onInit={instance => { flow.current = instance }}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} isValidConnection={validConnection}
+          onNodeMouseEnter={(_, node) => setHover(node.id)} onNodeMouseLeave={() => setHover(null)}
+          onNodeDoubleClick={(_, node) => {
+            const block = node.data.block
+            if (block.kind !== "python" || !compiled.ok) return
+            const kind = statement(block.source)?.kind
+            const range = compiled.ranges.get(node.id)
+            if (range && (kind === "Function" || kind === "Class")) {
+              setHover(null)
+              onOpen(range.from)
+            }
+          }}
+          zoomOnDoubleClick={false}
           onSelectionChange={({ nodes: picked }) => setSelected(picked[0]?.id ?? null)}
           nodesDraggable={!readOnly} nodesConnectable={!readOnly} edgesReconnectable={false}
           deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]} proOptions={{ hideAttribution: true }}>
-          <Background color="var(--color-grid)" gap={20} />
+          <Background color="var(--color-grid)" variant={BackgroundVariant.Lines} gap={40} />
           <Controls showInteractive={false} />
-          <MiniMap pannable zoomable maskColor="var(--color-minimap-mask)" ariaLabel="Block canvas overview" />
+          <MiniMap nodeColor="var(--color-surface-2)" nodeStrokeColor="var(--color-muted)" style={{ width: 126, height: 88 }} className="hidden @5xl:block" pannable zoomable maskColor="var(--color-minimap-mask)" ariaLabel="Block canvas overview" />
         </ReactFlow>
+        </Cards.Provider>
+        </NodeErrors.Provider>
       </div>
-      <aside className="flex max-h-56 shrink-0 flex-col border-t bg-(--color-surface) @3xl:max-h-none @3xl:w-64 @3xl:border-t-0 @3xl:border-l">
-        <div className="flex border-b" role="tablist" aria-label="Builder panel">
-          <TabButton active={tab === "inspector"} onClick={() => setTab("inspector")}>Inspector</TabButton>
-          <TabButton active={tab === "python"} onClick={() => setTab("python")}>Python</TabButton>
+      <aside className="flex max-h-[32%] shrink-0 flex-col border-t bg-(--color-surface) @3xl:max-h-none @3xl:w-64 @3xl:border-t-0 @3xl:border-l">
+        <div className="flex items-center border-b">
+          {onHighlight && <Button size="sm" variant="outline" className="ml-2" aria-expanded={palette}
+            onClick={() => setPalette(value => !value)}>Nodes</Button>}
+          <h3 className="px-4 py-2 text-xs tracking-wider uppercase">Trading rules</h3>
         </div>
-        {tab === "inspector"
-          ? <div className="flex-1 overflow-y-auto" role="tabpanel" aria-label="Inspector">
-            <Inspector node={active} readOnly={readOnly} update={update} remove={() => { if (active) remove(active.id) }} />
-          </div>
-          : <PythonPreview source={compiled.ok ? compiled.source : null} issues={issues} />}
+        <div className="flex-1 overflow-y-auto" role="region" aria-label="Inspector">
+          {!active && <div className="space-y-3 border-b p-4 text-sm">
+            {issues.length ? <ul role="alert" className="space-y-1 text-danger-text">
+              {issues.map(issue => <li key={issue}>{issue}</li>)}
+            </ul> : <>
+              {nodes.some(node => node.data.block.kind === "python") && <p className="text-(--color-cyan)">Advanced nodes can change these signals before they are recorded.</p>}
+              {target?.kind === "action" && target.mode !== "both" && <p>Action · {modeNames[target.mode]}</p>}
+              {rules.map(rule => <p key={rule}>{rule}</p>)}
+              <p className="text-(--color-muted)">{rules.length === 2 ? "Stay flat when both or neither rule matches." : rules.length ? "Stay flat otherwise." : "Stay flat until you add a rule."}</p>
+            </>}
+          </div>}
+          <Inspector node={active} problem={active && nodeErrors?.get(active.id)} readOnly={readOnly} update={update} remove={() => { if (active) remove(active.id) }} />
+        </div>
       </aside>
     </div>
   </div>
 }
 
-function TopBar({ name, setName, readOnly, issues, showPython, showCandles, toggleCandles, onSave, onBacktest }: {
-  name: string; setName: (name: string) => void; readOnly: boolean; issues: string[]; showPython: () => void
-  showCandles: boolean; toggleCandles: () => void
-  onSave?: (() => void) | null; onBacktest?: () => void
-}) {
-  return <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-(--color-surface) px-6 py-3">
-    <div className="flex flex-wrap items-center gap-4">
-      <label className="sr-only" htmlFor="block-class-name">Class name</label>
-      <input id="block-class-name" className="w-64 rounded-md bg-(--color-surface-2) px-2 py-1 text-sm font-medium text-(--color-text) disabled:opacity-50"
-        value={name} disabled={readOnly} spellCheck={false} onChange={event => setName(event.target.value.trim())} />
-      <div className="flex items-center gap-2 text-xs text-(--color-muted)">
-        <span>Schedule</span>
-        <span className="rounded-md bg-(--color-surface-2) px-2 py-1 text-(--color-text)">hourly bars</span>
-      </div>
-    </div>
-    <div className="flex items-center gap-2">
-      <button type="button" aria-pressed={showCandles} onClick={toggleCandles}
-        className="rounded-md bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium text-(--color-text) aria-pressed:bg-(--color-accent)">
-        Market candles
-      </button>
-      <span role="status"><button type="button" onClick={showPython}
-        className={`text-xs ${issues.length ? "text-(--color-danger)" : "text-(--color-success)"}`}>
-        {issues.length ? `${issues.length} block ${issues.length === 1 ? "problem" : "problems"}` : "Python up to date"}
-      </button></span>
-      {onSave !== undefined && <button type="button" onClick={onSave ?? undefined} disabled={!onSave || readOnly || issues.length > 0}
-        className="inline-flex items-center gap-1.5 rounded-md bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium text-(--color-text) disabled:opacity-50">
-        <Save size={14} aria-hidden="true" /> Save version
-      </button>}
-      {onBacktest && <button type="button" onClick={onBacktest}
-        className="inline-flex items-center gap-1.5 rounded-md bg-(--color-accent) px-3 py-1.5 text-sm font-medium text-(--color-text)">
-        <FlaskConical size={14} aria-hidden="true" /> Backtest
-      </button>}
-    </div>
-  </header>
-}
-
-function NodePalette({ disabled, onAdd }: { disabled: boolean; onAdd: (data: BlockData) => void }) {
+function NodePalette({ disabled, onAdd, focus }: { focus: (kind: "source" | "trigger" | "action") => void; disabled: boolean; onAdd: (data: BlockData) => void }) {
   return <aside className="max-h-28 shrink-0 overflow-y-auto border-b bg-(--color-surface) @3xl:max-h-none @3xl:w-44 @3xl:border-r @3xl:border-b-0"
     aria-label="Add node">
     <div className="px-4 py-3 text-xs tracking-wider text-(--color-muted) uppercase">Nodes</div>
+    <div className="mx-2 mb-3 rounded-md border p-1">
+      <div className="px-2 py-1 text-[10px] tracking-wider text-(--color-muted) uppercase">Required</div>
+      {(["source", "trigger", "action"] as const).map(kind => <button key={kind} type="button" onClick={() => focus(kind)}
+        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-(--color-hover)">
+        <NodeIcon kind={kind} fn={kind} />{kind === "source" ? "Source" : kind === "trigger" ? "Trigger" : "Action"}
+        <LockSimpleIcon size={12} className="ml-auto text-(--color-muted)" aria-hidden />
+      </button>)}
+    </div>
     {PALETTE.map(section => <div key={section.group} className="px-2 pb-3">
       <div className="px-2 py-1 text-[10px] tracking-wider text-(--color-muted) uppercase" id={`palette-${section.group}`}>{section.group}</div>
       <ul className="space-y-0.5" aria-labelledby={`palette-${section.group}`}>
         {section.entries.map(entry => <li key={entry.label}>
           <button type="button" disabled={disabled} onClick={() => onAdd(entry.data)}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-(--color-text) hover:bg-(--color-hover) disabled:opacity-50 disabled:hover:bg-transparent">
-            <Plus size={12} className="text-(--color-muted)" aria-hidden="true" />
+            <NodeIcon {...tradingCard(entry.data)} />
             <span>{entry.label}</span>
           </button>
         </li>)}
       </ul>
     </div>)}
+    <details className="sticky bottom-0 border-t bg-(--color-surface) px-3 py-3 text-sm open:static"
+      onToggle={({ currentTarget }) => {
+        if (currentTarget.open) currentTarget.scrollIntoView({ block: "start", inline: "nearest" })
+      }}>
+      <summary className="cursor-pointer">Advanced Nodes</summary>
+      {advancedNodes.map(({ name, source }) => <button key={name} type="button" disabled={disabled}
+        onClick={() => onAdd({ kind: "python", source })}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 hover:bg-(--color-hover) disabled:opacity-50">
+        <NodeIcon kind="logic" fn={name} />{name}
+      </button>)}
+    </details>
   </aside>
-}
-
-function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" role="tab" aria-selected={active} onClick={onClick}
-    className={`flex-1 border-b-2 py-2 text-xs tracking-wider uppercase ${active ? "border-b-(--color-accent) text-(--color-text)" : "border-b-transparent text-(--color-muted)"}`}>
-    {children}
-  </button>
-}
-
-function PythonPreview({ source, issues }: { source: string | null; issues: string[] }) {
-  const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState<string | null>(null)
-  async function copy() {
-    if (source === null) return
-    try {
-      await navigator.clipboard.writeText(source)
-      setCopyError(null)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch (error) {
-      setCopyError(error instanceof Error ? error.message : String(error))
-    }
-  }
-  return <div className="flex min-h-0 flex-1 flex-col" role="tabpanel" aria-label="Python">
-    <div className="flex items-center justify-between border-b px-4 py-2">
-      <span className="text-xs tracking-wider text-(--color-muted) uppercase">strategy.py</span>
-      <button type="button" onClick={() => void copy()} disabled={source === null}
-        className="inline-flex items-center gap-1 text-xs text-(--color-muted) disabled:opacity-50">
-        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-        {copied ? "copied" : "copy"}
-      </button>
-    </div>
-    {copyError && <p role="alert" className="px-4 pt-2 text-xs text-(--color-danger)">Copy failed: {copyError}</p>}
-    {source !== null
-      ? <pre className="flex-1 overflow-auto px-4 py-3 font-mono text-[11px] leading-relaxed text-(--color-text)">{source}</pre>
-      : <div className="flex-1 overflow-auto px-4 py-3 text-xs">
-        <p className="mb-2 text-(--color-danger)">Python not updated: {issues.length} block {issues.length === 1 ? "problem" : "problems"}</p>
-        <ul className="list-disc space-y-1 pl-4 text-(--color-muted)">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
-      </div>}
-  </div>
 }
 
 function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return <div>
-    <label htmlFor={id} className="mb-1 block text-xs text-(--color-muted)">{label}</label>
+    <label htmlFor={id} className="mb-1 block text-xs text-muted-foreground">{label}</label>
     {children}
   </div>
 }
 
-const CONTROL = "w-full rounded-md bg-(--color-surface-2) px-2 py-1.5 text-sm text-(--color-text) disabled:opacity-50"
+const CONTROL = "w-full rounded-md border bg-secondary px-2 py-1.5 text-sm text-foreground disabled:opacity-50"
 
 function Choice<T extends string>({ id, label, value, options, names, disabled, onChange }: {
   id: string; label: string; value: T; options: readonly T[]; names?: Record<T, string>; disabled: boolean; onChange: (value: T) => void
@@ -339,37 +352,109 @@ function Count({ id, label, value, min, disabled, onChange }: {
   </Field>
 }
 
-function Inspector({ node, readOnly, update, remove }: {
+function SourceFields({ block, id, update, readOnly }: {
+  block: MarketSource; id: string; update: (data: BlockData) => void; readOnly: boolean
+}) {
+  const { markets } = useFeatures()
+  const catalog = useMarket(markets === "ready" ? "/api/markets" : null, getCatalog, 60000)
+  const pairs = catalog.data?.pairs ?? []
+  const choices = {
+    assets: new Map(pairs.map(pair => [pair.base.toUpperCase(), pair.base])),
+    venues: new Map(pairs.flatMap(pair => pair.venues.map(venue => [venue.id, venue.name] as const))),
+  }
+  return <>
+    {(["assets", "venues"] as const).map(key => {
+      const selected = marketIds(block[key], key)
+      const options = [...choices[key]].filter(([value]) => !selected.includes(value))
+      return <Field key={key} id={id + key} label={key === "assets" ? "Assets" : "Venues"}>
+        <input id={id + key} className={CONTROL} disabled={readOnly} autoComplete="off" value={block[key]}
+          placeholder={key === "assets" ? "BTC, ETH" : "hyperliquid, coinbase"}
+          onChange={event => update({ ...block, [key]: event.target.value })} />
+        {options.length > 0 && !readOnly && <select className={CONTROL + " mt-1"} value=""
+          aria-label={key === "assets" ? "Add asset" : "Add venue"}
+          onChange={event => update({ ...block, [key]: [...selected.filter(Boolean), event.target.value].join(", ") })}>
+          <option value="" disabled>{key === "assets" ? "Add asset" : "Add venue"}</option>
+          {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select>}
+      </Field>
+    })}
+    <p className="text-xs text-(--color-muted)">Separate IDs with commas. Leave a field blank to accept any value. Each evaluation uses one matching feed.</p>
+  </>
+}
+
+function Inspector({ node, problem, readOnly, update, remove }: {
+  problem?: string
   node: FlowNode | undefined; readOnly: boolean; update: (block: BlockData) => void; remove: () => void
 }) {
   if (!node) return <p className="p-4 text-sm text-(--color-muted)">
-    Select a node to edit its parameters. Drag from a right handle to a left handle to connect.
+    {readOnly ? "Select a block to inspect its settings." : "Drag a dot on the right to a matching input on the left. Cyan carries numbers. Green carries conditions."}
   </p>
   const block = node.data.block
-  const problem = dataProblem(block)
   const id = `block-${node.id}`
+  const required = ["source", "trigger", "action"].includes(block.kind)
   return <div className="space-y-3 p-4 text-sm" aria-label="Selected block">
     <div className="flex items-center justify-between">
-      <span className="text-xs tracking-wider text-(--color-muted) uppercase">{block.kind} · {node.id}</span>
-      {!readOnly && <button type="button" onClick={remove} aria-label="Delete block" title="Delete block"
+      <span className="flex items-center gap-2 text-xs tracking-wider text-(--color-muted) uppercase"><NodeIcon {...tradingCard(block)} />{block.kind}</span>
+      {required && <span className="flex items-center gap-1 text-xs text-(--color-muted)"><LockSimpleIcon />Required</span>}
+      {!required && !readOnly && <button type="button" onClick={remove} aria-label="Delete block" title="Delete block"
         className="rounded p-1 text-(--color-danger) hover:bg-(--color-hover)">
         <Trash2 size={14} aria-hidden="true" />
       </button>}
     </div>
+    {block.kind === "source" && <SourceFields block={block} id={id} update={update} readOnly={readOnly} />}
+    {block.kind === "trigger" && <>
+      <Choice id={id + "-event"} label="Evaluate on" options={eventKinds} names={triggerNames} value={block.event}
+        disabled={readOnly} onChange={event => update(makeTrigger(event))} />
+      {block.event === "cron" || block.event === "interval" ?
+        <Field id={id + "-schedule"} label={block.event === "cron" ? "Cron (UTC)" : "Interval (ms)"}>
+          <input id={id + "-schedule"} className={CONTROL} value={block.value} disabled={readOnly}
+            inputMode={block.event === "cron" ? "text" : "numeric"} maxLength={128}
+            onChange={event => update({ ...block, value: event.target.value })} />
+        </Field> : block.event !== "quote" &&
+        <Choice id={id + "-setting"} label={block.event === "candle" ? "Duration" : block.event === "order" ? "Status" : "Trade side"}
+          options={eventOptions[block.event]} value={block.value} disabled={readOnly}
+          onChange={value => update({ ...block, value })} />}
+      <p className="text-xs text-(--color-muted)">{eventHints[block.event]}</p>
+      <p className="text-xs text-(--color-muted)">Paper only. Windows count matching events. Tick and order strategies require event data.</p>
+    </>}
+    {block.kind === "risk" && <>
+      <Field id={id + "-limit"} label={riskNames[block.control] + (block.control === "max_hold" ? " (hours)" : " (%)")}>
+        <input id={id + "-limit"} type="number" className={CONTROL} disabled={readOnly}
+          min={block.control === "max_hold" ? 1 : 0.01} max={block.control === "max_hold" ? 10000 : 100}
+          step={block.control === "max_hold" ? 1 : 0.01} value={Number.isNaN(block.limit) ? "" : block.limit}
+          onChange={event => update({ ...block, limit: event.target.valueAsNumber })} />
+      </Field>
+      <p className="text-xs text-(--color-muted)">Applies to both directions. {block.control === "max_hold"
+        ? "Checks elapsed time at each trigger."
+        : "Compares the event price with the entry reference."} A breach sets the target to flat. The same signal must clear before re-entry.</p>
+    </>}
+    {block.kind === "action" && <>
+      <Choice id={id + "-target"} label="Target" options={modes} names={modeNames} value={block.mode} disabled={readOnly}
+        onChange={mode => update({ ...block, mode })} />
+      <p className="text-xs text-(--color-muted)">Output +1, −1 or 0 for the active market. Conflicting signals produce 0. The strategy sends no orders.</p>
+    </>}
+    {block.kind === "python" && <>
+      <Field id={id + "-statement"} label="Statement">
+        <textarea id={id + "-statement"} value={block.source} readOnly={readOnly} spellCheck={false}
+          className={CONTROL + " min-h-36 font-mono text-xs"} onChange={event => update({ ...block, source: event.target.value })} />
+      </Field>
+      <p className="text-xs text-(--color-muted)">Use event, history, state, long and short. Statements run in insertion order before the signal is recorded.</p>
+    </>}
     {block.kind === "price" && <>
       <Choice id={`${id}-field`} label="Field" value={block.field} options={FIELDS} disabled={readOnly} onChange={field => update({ ...block, field })} />
-      <Count id={`${id}-ago`} label="Bars ago" value={block.ago} min={0} disabled={readOnly} onChange={ago => update({ ...block, ago })} />
+      <Count id={`${id}-ago`} label="Events ago" value={block.ago} min={0} disabled={readOnly} onChange={ago => update({ ...block, ago })} />
     </>}
     {block.kind === "indicator" && <>
-      <Choice id={`${id}-fn`} label="Function" value={block.fn} options={INDICATORS} names={INDICATOR_NAMES} disabled={readOnly} onChange={fn => update({ ...block, fn })} />
+      <Choice id={`${id}-fn`} label="Indicator" value={block.fn} options={INDICATORS} names={INDICATOR_NAMES} disabled={readOnly} onChange={fn => update({ ...block, fn })} />
       <Choice id={`${id}-field`} label="Field" value={block.field} options={FIELDS} disabled={readOnly} onChange={field => update({ ...block, field })} />
-      <Count id={`${id}-bars`} label="Window (bars)" value={block.bars} min={1} disabled={readOnly} onChange={bars => update({ ...block, bars })} />
+      <Count id={`${id}-bars`} label="Earlier events" value={block.bars} min={1} disabled={readOnly} onChange={bars => update({ ...block, bars })} />
     </>}
     {block.kind === "number" && <Field id={`${id}-value`} label="Value">
       <input id={`${id}-value`} className={`${CONTROL} tabular-nums`} value={block.value} inputMode="decimal" disabled={readOnly}
         onChange={event => update({ ...block, value: event.target.value.trim() })} />
     </Field>}
-    {block.kind === "compare" && <Choice id={`${id}-op`} label="Operator" value={block.op} options={COMPARATORS} disabled={readOnly} onChange={op => update({ ...block, op })} />}
+    {block.kind === "compare" && <Choice id={`${id}-op`} label="Comparison" value={block.op} options={COMPARATORS} names={comparisonNames} disabled={readOnly} onChange={op => update({ ...block, op })} />}
+    {block.kind === "choose" && <p>Connect a condition to test. Use the yes input when it passes and the no input otherwise.</p>}
     {block.kind === "signal" && <p className="text-(--color-muted)">Targets {block.side} while its trigger is true.</p>}
     {(block.kind === "all" || block.kind === "any") && <p className="text-(--color-muted)">Connect two or more conditions.</p>}
     {problem && <p className="text-(--color-danger)">{problem}</p>}

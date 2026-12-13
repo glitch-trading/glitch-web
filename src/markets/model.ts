@@ -11,7 +11,7 @@ export const colors = [
 ]
 
 export const venueKinds: Record<VenueKind, string> = { clob: "Order book", amm: "AMM", pamm: "pAMM" }
-export const statusLabel = { ok: "Available", stale: "Stale", missing: "Missing", not_supported: "Not supported", insufficient_depth: "Insufficient depth" }
+export const statusLabel = { ok: "Available", stale: "Stale", missing: "Missing", not_supported: "Unsupported", insufficient_depth: "Insufficient depth" }
 
 function groupedLevels(levels: Level[], step: number | null, bid: boolean) {
   const bins = new Map<number, number>()

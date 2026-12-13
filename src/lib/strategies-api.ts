@@ -271,8 +271,8 @@ export function createStrategiesClient(fetcher: typeof fetch = (...args) => fetc
       const result = await request(`/strategies/${segment(id)}`, "DELETE")
       if (!record(result) || result.deleted !== true) invalid("archive receipt")
     },
-    async archives() {
-      const result = await request("/backtests/archives")
+    async archives(signal?: AbortSignal) {
+      const result = await request("/backtests/archives", "GET", undefined, signal)
       if (!record(result)) invalid("backtest archives")
       const archives = entries(result, "archives")
       if (!archives.every((archive): archive is BacktestArchive =>

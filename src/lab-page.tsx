@@ -1,3 +1,5 @@
+import { FeatureNotice } from "./availability"
+import { useFeatures } from "./lib/availability"
 import { useEffect, useState } from "react"
 import type { LegacyColumnDef as ColumnDef } from "@tanstack/react-table/legacy"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -8,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { FunnelPage, RunPage, StudyGateResults } from "./evidence-pages"
 import { DashboardTable } from "./dashboard-table"
-import { dashboardEvidenceRuns, declarationTrials, readLab, type Comparison, type LabPath, type LedgerEntry, type MakerReport, type RunSummary } from "@/lib/lab-api"
+import { dashboardEvidenceRuns, declarationTrials, labTitle, readLab, type Comparison, type LabPath, type LedgerEntry, type MakerReport, type RunSummary } from "@/lib/lab-api"
 
 function RunsTable({ runs, studyIndex }: { runs: RunSummary[]; studyIndex: boolean }) {
   const columns: ColumnDef<RunSummary>[] = [
@@ -189,6 +191,13 @@ function NativeEvidence({ declaration }: { declaration: string }) {
 }
 
 export function LabPage({ path, strategyId, declaration, includeEvidence }: Scope & { path: LabPath }) {
+  const features = useFeatures()
+  const status = path === "/compare" ? features.compare : features.lab
+  if (status !== "ready") return <FeatureNotice label={`Lab · ${labTitle(path)}`} status={status} />
+  return <LoadedReport key={path} path={path} strategyId={strategyId} declaration={declaration} includeEvidence={includeEvidence} />
+}
+
+function LoadedReport({ path, strategyId, declaration, includeEvidence }: Scope & { path: LabPath }) {
   const [result, setResult] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {

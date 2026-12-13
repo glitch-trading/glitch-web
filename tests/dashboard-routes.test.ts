@@ -11,9 +11,9 @@ test("the landing route stays separate from direct dashboard links", () => {
 test("legacy links open their new navigation context", () => {
   for (const [old, target] of [
     ["/studies/run/42/", "/strategies/lab/42"],
-    ["/studies/runs", "/strategies?view=backtests"],
+    ["/studies/runs", "/strategies?view=runs"],
     ["/funnel", "/strategies?view=gates"],
-    ["/compare", "/strategies?view=backtests&report=compare"],
+    ["/compare", "/strategies?view=runs&report=compare"],
     ["/ledger", "/strategies/lab/ledger"],
     ["/maker-competition", "/strategies/lab/maker-competition"],
     ["/series-quality", "/data/quality"],

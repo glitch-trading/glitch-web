@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Annotation, Compartment, EditorState } from "@codemirror/state"
-import { EditorView, highlightActiveLine, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view"
+import type { CodeSpan } from "./lib/strategy-blocks"
+import { Decoration, EditorView, highlightActiveLine, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view"
 import { history, historyKeymap, defaultKeymap } from "@codemirror/commands"
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language"
 import { python } from "@codemirror/lang-python"
@@ -16,7 +17,7 @@ import { strategyCompletions, syntaxDiagnostics } from "./strategy-language"
 
 const externalSource = Annotation.define<boolean>()
 
-export function PythonEditor({ source, onChange, readOnly, status, onSave, onBacktest, fill = false }: { source: string; onChange: (source: string) => void; readOnly: boolean; status: string; onSave?: () => void; onBacktest?: () => void; fill?: boolean }) {
+export function PythonEditor({ source, cursor, highlight, onChange, readOnly, status, onSave, fill = false }: { source: string; cursor: { offset: number } | null; highlight: CodeSpan | null; onChange: (source: string) => void; readOnly: boolean; status: string; onSave?: () => void; fill?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
   const [position, setPosition] = useState("Ln 1, Col 1")
@@ -28,11 +29,11 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
     setQuery("")
     setPalette(true)
   }
-  const backtest = useRef(onBacktest)
   const change = useRef(onChange)
   const save = useRef(onSave)
+  const [marks] = useState(() => new Compartment())
   const [access] = useState(() => new Compartment())
-  useEffect(() => { change.current = onChange; save.current = onSave; backtest.current = onBacktest }, [onChange, onSave, onBacktest])
+  useEffect(() => { change.current = onChange; save.current = onSave }, [onChange, onSave])
   const initial = useRef(source)
   const filled = useRef(fill)
 
@@ -42,8 +43,8 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
       parent: host.current,
       doc: initial.current,
       extensions: [
-        access.of([]),
-        lineNumbers(), oneDark, python(), indentOnInput(), history(),
+        access.of([]), marks.of([]),
+        lineNumbers(), EditorView.lineWrapping, oneDark, python(), indentOnInput(), history(),
         indentUnit.of("    "), EditorState.tabSize.of(4),
         EditorState.allowMultipleSelections.of(true),
         highlightActiveLine(), highlightSelectionMatches(), highlightSpecialChars(),
@@ -51,17 +52,17 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
         linter(view => syntaxDiagnostics(view.state)), lintGutter(),
         keymap.of([
           saveStrategyKey(() => save.current), strategyActionKey("Mod-Shift-p", () => openPalette),
-          strategyActionKey("Mod-Enter", () => backtest.current),
           ...closeBracketsKeymap, ...searchKeymap, ...lintKeymap, ...foldKeymap, ...defaultKeymap, ...historyKeymap,
         ]),
         EditorView.contentAttributes.of({ "aria-label": "Python source", spellcheck: "false" }),
         EditorView.theme({
           "&": filled.current ? { height: "100%", fontSize: "0.875rem" } : { minHeight: "18rem", fontSize: "0.875rem" },
+          ".cm-node-code": { backgroundColor: "color-mix(in srgb, var(--primary) 24%, transparent)", outline: "1px solid var(--primary)", borderRadius: "2px" },
           ".cm-scroller": filled.current ? { overflow: "auto" } : { maxHeight: "30rem", overflow: "auto" },
           ".cm-search input[type=text]": { maxWidth: "100%" },
         }),
         EditorView.updateListener.of(update => {
-          if (update.docChanged && update.transactions.some(transaction => !transaction.annotation(externalSource))) change.current(update.state.doc.toString())
+          if (update.transactions.some(transaction => transaction.docChanged && !transaction.annotation(externalSource))) change.current(update.state.doc.toString())
           if (update.docChanged || update.selectionSet) {
             const head = update.state.selection.main.head
             const line = update.state.doc.lineAt(head)
@@ -73,7 +74,7 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
     })
     editor.current = view
     return () => { view.destroy(); editor.current = null }
-  }, [access])
+  }, [access, marks])
 
   useEffect(() => {
     editor.current?.dispatch({ effects: access.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]) })
@@ -86,9 +87,30 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
     }
   }, [source])
 
+  useEffect(() => {
+    const view = editor.current
+    if (!view || !cursor) return
+    const anchor = Math.min(view.state.doc.length, cursor.offset)
+    view.dispatch({ selection: { anchor }, scrollIntoView: true })
+    view.focus()
+  }, [cursor])
+
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+    if (!highlight || highlight.from < 0 || highlight.to > view.state.doc.length || highlight.to <= highlight.from) {
+      view.dispatch({ effects: marks.reconfigure([]) })
+      return
+    }
+    const mark = Decoration.mark({ class: "cm-node-code" }).range(highlight.from, highlight.to)
+    view.dispatch({ effects: [
+      marks.reconfigure(EditorView.decorations.of(Decoration.set([mark]))),
+      EditorView.scrollIntoView(highlight.from, { y: "center", x: "center" }),
+    ] })
+  }, [marks, highlight, source])
+
   const commands: { label: string; shortcut?: string; run?: (view: EditorView) => void }[] = [
     { label: "Save as new version", shortcut: "Ctrl/⌘ S", run: !readOnly ? onSave : undefined },
-    { label: "Configure backtest", shortcut: "Ctrl/⌘ Enter", run: onBacktest },
     { label: readOnly ? "Find" : "Find / Replace", run: openSearchPanel },
     { label: "Show Problems", run: openLintPanel },
     { label: "Show completions", run: !readOnly ? startCompletion : undefined },
@@ -134,6 +156,7 @@ export function PythonEditor({ source, onChange, readOnly, status, onSave, onBac
     <div ref={host} className={fill ? "min-h-0 flex-1" : undefined} />
     <div className="flex flex-wrap justify-between gap-x-3 border-t bg-muted/40 px-2 py-1 text-xs text-muted-foreground">
       <span>{status}</span>
+      <span>Sandbox · array, Decimal, deque, math and Glitch inputs are preloaded. Imports are disabled.</span>
       <span>{position}</span>
     </div>
   </div>

@@ -1,3 +1,4 @@
+import { statusLabel, useFeatures, statusFor } from "./lib/availability"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { CircleAlert } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -24,6 +25,7 @@ const LiveSourcesPage = lazy(() => import("./live-sources-page").then(module => 
 const MarketsPage = lazy(() => import("./markets/markets-page").then(module => ({ default: module.MarketsPage })))
 const SystemPage = lazy(() => import("./system-page").then(module => ({ default: module.SystemPage })))
 const ServicesPage = lazy(() => import("./services-page").then(module => ({ default: module.ServicesPage })))
+const StrategyEditor = lazy(() => import("./strategy-editor").then(module => ({ default: module.StrategyEditor })))
 const StrategiesPage = lazy(() => import("./strategies-page").then(module => ({ default: module.StrategiesPage })))
 const LabPage = lazy(() => import("./lab-page").then(module => ({ default: module.LabPage })))
 const FeedDetail = lazy(() => import("./feed-detail").then(module => ({ default: module.FeedDetail })))
@@ -52,10 +54,16 @@ interface Snapshot extends FeedList {
 function WindowTabs({ label, active, tabs, navigate }: {
   label: string; active: string; tabs: readonly (readonly [string, string, string])[]; navigate: (href: string) => void
 }) {
+  const features = useFeatures()
   return <nav aria-label={label} className="-mx-3 -mt-3 flex flex-wrap gap-x-1 border-b px-3 sm:-mx-4 sm:-mt-4 sm:px-4">
-    {tabs.map(([key, tabLabel, href]) => <button key={key} type="button" aria-current={active === key ? "page" : undefined}
-      onClick={() => navigate(href)}
-      className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm ${active === key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{tabLabel}</button>)}
+    {tabs.map(([key, tabLabel, href]) => {
+      const status = statusFor(href, features)
+      return <button key={key} type="button" aria-current={active === key ? "page" : undefined}
+        disabled={status !== "ready"} onClick={() => navigate(href)}
+        className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm ${active === key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground enabled:hover:text-foreground"}`}>
+        {tabLabel} <span className="text-xs">{statusLabel(status)}</span>
+      </button>
+    })}
   </nav>
 }
 
@@ -156,7 +164,7 @@ export function Page({ location, navigate, onTitle }: {
   const stalled = snapshot?.health.filter(feed => feed.follow_state === "stalled") ?? []
 
   if (editor) return <div className="h-full min-h-0"><Suspense fallback={<Skeleton className="h-64 w-full" />}>
-    <StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} />
+    <StrategyEditor key={strategy} id={strategy} onTitle={onTitle} />
   </Suspense></div>
 
   return (
@@ -167,7 +175,7 @@ export function Page({ location, navigate, onTitle }: {
             {services?.tab === "containers" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={services.container} navigate={navigate} /></Suspense>
               : services ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><ServicesPage navigate={navigate} /></Suspense>
               : study ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StudyPage key={study} id={study} params={params} navigate={navigate} /></Suspense>
-              : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} onTitle={onTitle} /></Suspense>
+              : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} /></Suspense>
               : companies ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><CompaniesPage key={path} id={companies[1] ?? null} /></Suspense>
               : marketPlaceholder === "Add news source" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><AddNewsSource /></Suspense>
               : marketPlaceholder === "News" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><NewsPage params={params} navigate={navigate} /></Suspense>

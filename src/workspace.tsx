@@ -1,3 +1,6 @@
+import { LoadBoundary } from "./load-boundary"
+import { FeatureNotice, FeatureProvider } from "./availability"
+import { statusLabel, useFeatures, featureFor, statusFor } from "./lib/availability"
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import {
   ArrowLeft, BookOpen, Building2, ChartCandlestick, Container, Database, FileCode,
@@ -6,7 +9,7 @@ import {
 import { Command } from "cmdk"
 import { createStrategiesClient, strategyHref, type Strategy } from "@/lib/strategies-api"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { canonicalDashboardLocation, dataPages, servicePages } from "@/lib/dashboard-routes"
+import { canonicalDashboardLocation, dataPages } from "@/lib/dashboard-routes"
 import { docsOrigin } from "@/lib/services-api"
 import * as ws from "@/lib/workspace"
 import { Page } from "./page"
@@ -33,14 +36,11 @@ function currentLocation() {
 
 function initialState(): ws.Workspace {
   let state = ws.empty
-  const stored = window.localStorage.getItem(STORAGE_KEY)
-  if (stored) {
-    try {
-      state = ws.parse(stored)
-    } catch (error) {
-      console.warn(`Discarded the saved workspace layout: ${error instanceof Error ? error.message : String(error)}`)
-      window.localStorage.removeItem(STORAGE_KEY)
-    }
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY)
+    if (stored) state = ws.parse(stored)
+  } catch (error) {
+    console.warn(`Discarded the saved workspace layout: ${error instanceof Error ? error.message : String(error)}`)
   }
   const desktop = desktopSize()
   state = ws.fit(state, desktop, desktop)
@@ -60,16 +60,24 @@ function useNarrow() {
 }
 
 export default function WorkspaceShell() {
+  return <FeatureProvider><Desktop /></FeatureProvider>
+}
+
+function Desktop() {
+  const features = useFeatures()
   const [state, setState] = useState(initialState)
   const [titles, setTitles] = useState<Record<number, string>>({})
   const narrow = useNarrow()
   const focusedWin = state.windows.find(win => win.id === state.focused)
   const focusedHref = focusedWin ? ws.href(focusedWin) : null
 
-  useEffect(() => window.localStorage.setItem(STORAGE_KEY, ws.serialize(state)), [state])
+  useEffect(() => {
+    try { window.localStorage.setItem(STORAGE_KEY, ws.serialize(state)) }
+    catch (error) { console.warn("Could not save the workspace layout", error) }
+  }, [state])
 
   useEffect(() => {
-    if (focusedHref && focusedHref !== window.location.pathname + window.location.search) {
+    if (focusedHref && featureFor(focusedHref) && focusedHref !== window.location.pathname + window.location.search) {
       window.history.replaceState(null, "", focusedHref)
     }
   }, [focusedHref])
@@ -88,6 +96,11 @@ export default function WorkspaceShell() {
   }, [])
 
   function launch(href: string, newWindow: boolean) {
+    const front = state.windows.filter(win => ws.appOf(ws.href(win)) === href).sort((a, b) => b.z - a.z)[0]
+    if (front && statusFor(ws.href(front), features) !== "ready") {
+      setState(state => ws.open(state, href, desktopSize(), newWindow))
+      return
+    }
     const running = focusedWin && !focusedWin.minimized && ws.appOf(ws.href(focusedWin)) === href
     setState(state => newWindow ? ws.open(state, href, desktopSize(), true)
       : running ? ws.minimize(state, focusedWin.id) : ws.launch(state, href, desktopSize()))
@@ -123,8 +136,10 @@ export default function WorkspaceShell() {
           <p>Open an app from the dock, or press ⌘K to open a page or switch windows.</p>
         </div>}
         {visible.map(win => <WindowFrame key={win.id} win={win} title={titles[win.id] ?? apps.find(app => app.href === ws.appOf(ws.href(win)))?.label ?? "glitch"}
-          focused={win.id === state.focused} maximized={narrow || win.maximized} setState={setState}>
-          <WindowPage id={win.id} location={ws.href(win)} setState={setState} setTitle={setTitle} />
+          focused={win.id === state.focused} narrow={narrow} setState={setState}>
+          <LoadBoundary location={ws.href(win)}>
+            <WindowPage id={win.id} location={ws.href(win)} setState={setState} setTitle={setTitle} />
+          </LoadBoundary>
         </WindowFrame>)}
       </main>
       {palette && <Palette open={palette} setOpen={setPalette} state={state} titles={titles}
@@ -137,6 +152,12 @@ export default function WorkspaceShell() {
           <Search className="size-4" aria-hidden="true" />
         </button>
         {apps.map(({ href, label, icon: Icon }) => {
+          const status = statusFor(href, features)
+          if (status !== "ready") return <button key={href} type="button" disabled title={label}
+            className="flex shrink-0 items-center gap-1 px-2 text-xs text-muted-foreground">
+            <Icon className="size-4" aria-hidden="true" />
+            <span className="flex flex-col items-start">{label}<span className="text-[10px]">{statusLabel(status)}</span></span>
+          </button>
           const windows = state.windows.filter(win => ws.appOf(ws.href(win)) === href)
           const active = focusedWin !== undefined && !focusedWin.minimized && ws.appOf(ws.href(focusedWin)) === href
           return <button key={href} type="button" title={label} aria-label={label} aria-pressed={active}
@@ -149,7 +170,7 @@ export default function WorkspaceShell() {
         })}
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-xs text-muted-foreground">
           <span data-dashboard-host className="hidden 2xl:inline">{window.location.host}</span>
-          <a className="flex items-center gap-1 hover:text-foreground" href={docsOrigin} target="_blank" rel="noreferrer"><BookOpen className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Docs</span></a>
+          <a aria-label="Docs" className="flex items-center gap-1 hover:text-foreground" href={docsOrigin} target="_blank" rel="noreferrer"><BookOpen className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Docs</span></a>
         </div>
       </nav>
     </div>
@@ -164,20 +185,27 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
   open: boolean; setOpen: (open: boolean) => void; state: ws.Workspace; titles: Record<number, string>
   focus: (id: number) => void; openLocation: (href: string) => void
 }) {
+  const features = useFeatures()
   const [query, setQuery] = useState("")
   const [list, setList] = useState<Strategy[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
+    if (features.strategies !== "ready") return
     let closed = false
     strategies.list().then(
       list => { if (!closed) { setList(list); setError(null) } },
       error => { if (!closed) setError(error instanceof Error ? error.message : String(error)) },
     )
     return () => { closed = true }
-  }, [])
+  }, [features.strategies])
   function run(action: () => void) { setOpen(false); action() }
-  const windows = [...state.windows].sort((a, b) => b.z - a.z)
+  const windows = state.windows.filter(win => statusFor(ws.href(win), features) === "ready").sort((a, b) => b.z - a.z)
   const path = query.trim()
+  const destinations = [
+    ...apps,
+    ...dataPages.map(([key, label]) => ({ href: `/data/${key}`, label: `Data · ${label}`, icon: Database })),
+    { href: "/containers", label: "Services · Containers", icon: Container },
+  ]
 
   return <Command.Dialog open={open} onOpenChange={setOpen} label="Open or switch windows"
     filter={(value, search) => value.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0}
@@ -186,8 +214,8 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
     <Command.Input value={query} onValueChange={setQuery} placeholder="Open a page, a strategy or a window…"
       className="w-full border-b bg-transparent px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground" />
     <Command.List className="max-h-96 overflow-y-auto p-1">
-      <Command.Empty className="px-2 py-6 text-center text-sm text-muted-foreground">No match. Type a path such as /markets/ETH-USDC.</Command.Empty>
-      {path.startsWith("/") && !path.startsWith("//") && path !== "/" && <Command.Group heading="Go to" className={groupClass}>
+      <Command.Empty className="px-2 py-6 text-center text-sm text-muted-foreground">No matching page or window.</Command.Empty>
+      {statusFor(path, features) === "ready" && <Command.Group heading="Go to" className={groupClass}>
         <Command.Item value={`go ${path}`} className={itemClass} onSelect={() => run(() => openLocation(path))}>{path}</Command.Item>
       </Command.Group>}
       {windows.length > 0 && <Command.Group heading="Windows" className={groupClass}>
@@ -198,12 +226,15 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
         </Command.Item>)}
       </Command.Group>}
       <Command.Group heading="Open" className={groupClass}>
-        {apps.map(({ href, label, icon: Icon }) => <Command.Item key={href} value={`open ${label} ${href}`} className={itemClass}
-          onSelect={() => run(() => openLocation(href))}><Icon className="size-4" aria-hidden="true" />{label}</Command.Item>)}
-        {dataPages.map(([key, label]) => <Command.Item key={key} value={`open data ${label} /data/${key}`} className={itemClass}
-          onSelect={() => run(() => openLocation(`/data/${key}`))}><Database className="size-4" aria-hidden="true" />Data · {label}</Command.Item>)}
-        {servicePages.filter(([key]) => key !== "services").map(([key, label, href]) => <Command.Item key={key} value={`open services ${label} ${href}`}
-          className={itemClass} onSelect={() => run(() => openLocation(href))}><Container className="size-4" aria-hidden="true" />Services · {label}</Command.Item>)}
+        {destinations.map(({ href, label, icon: Icon }) => {
+          const status = statusFor(href, features)
+          return <Command.Item key={href} value={`open ${label} ${href}`} disabled={status !== "ready"}
+            className={`${itemClass} data-[disabled=true]:cursor-default data-[disabled=true]:text-muted-foreground`}
+            onSelect={() => run(() => openLocation(href))}>
+            <Icon className="size-4" aria-hidden="true" />{label}
+            <span className="ml-auto text-xs">{statusLabel(status)}</span>
+          </Command.Item>
+        })}
       </Command.Group>
       <Command.Group heading="Strategies" className={groupClass}>
         {error && <p className="px-2 py-1.5 text-xs text-destructive">Strategies did not load: {error}</p>}
@@ -228,13 +259,24 @@ function WindowPage({ id, location, setState, setTitle }: {
 }) {
   const navigate = useCallback((href: string) => setState(state => ws.follow(state, id, href, desktopSize())), [id, setState])
   const onTitle = useCallback((title: string) => setTitle(id, title), [id, setTitle])
+  const features = useFeatures()
+  const status = statusFor(location, features)
+  const feature = featureFor(location)
+  const label = feature === "quality" ? "Quality" : feature === "terminal" ? "Terminal"
+    : feature === "containers" ? "Containers" : feature === "lab" || feature === "maker" ? "Lab"
+    : apps.find(app => app.href === ws.appOf(location))?.label ?? "Page"
+  useEffect(() => {
+    if (status !== "ready") onTitle(feature ? label : "Page not found")
+  }, [status, feature, label, onTitle])
+  if (!feature) return <p role="status" className="p-4 text-sm">Page not found. Open an app from the dock.</p>
+  if (status !== "ready") return <div className="p-4"><FeatureNotice label={label} status={status} /></div>
   return <Page location={location} navigate={navigate} onTitle={onTitle} />
 }
 
-function WindowFrame({ win, title, focused, maximized, setState, children }: {
-  win: ws.Win; title: string; focused: boolean; maximized: boolean; setState: SetState; children: ReactNode
+function WindowFrame({ win, title, focused, narrow, setState, children }: {
+  win: ws.Win; title: string; focused: boolean; narrow: boolean; setState: SetState; children: ReactNode
 }) {
-  const frame = useRef<HTMLElement>(null)
+  const maximized = narrow || win.maximized
   const [live, setLive] = useState<ws.Rect | null>(null)
   const rect = live ?? win
 
@@ -266,21 +308,29 @@ function WindowFrame({ win, title, focused, maximized, setState, children }: {
 
   const style = maximized ? { inset: 0, zIndex: win.z } : { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: win.z }
 
-  return <section ref={frame} aria-label={title} style={style}
+  return <section aria-label={title} style={style}
     className={`grid-bg absolute flex flex-col overflow-hidden border shadow-2xl ${focused ? "border-primary/60" : "border-border opacity-95"}`}
     onPointerDownCapture={() => { if (!focused) setState(state => ws.focus(state, win.id)) }}>
     <header className={`flex h-8 shrink-0 cursor-default select-none items-center gap-1 border-b px-1 text-xs ${focused ? "bg-accent" : "bg-card"}`}
       onPointerDown={event => { if ((event.target as HTMLElement).closest("button") === null) track(event, "move") }}
-      onDoubleClick={event => { if ((event.target as HTMLElement).closest("button") === null) setState(state => ws.toggleMaximize(state, win.id)) }}>
+      onDoubleClick={event => { if (!narrow && (event.target as HTMLElement).closest("button") === null) setState(state => ws.toggleMaximize(state, win.id)) }}>
       <TitleButton label="Back" disabled={win.index === 0} onClick={() => setState(state => ws.back(state, win.id))}><ArrowLeft /></TitleButton>
       <span className={`min-w-0 flex-1 truncate px-1 tracking-wide ${focused ? "text-foreground" : "text-muted-foreground"}`}>{title}</span>
       <TitleButton label="Minimize" onClick={() => setState(state => ws.minimize(state, win.id))}><Minus /></TitleButton>
-      <TitleButton label={win.maximized ? "Restore" : "Maximize"} onClick={() => setState(state => ws.toggleMaximize(state, win.id))}>
+      {!narrow && <TitleButton label={win.maximized ? "Restore" : "Maximize"} onClick={() => setState(state => ws.toggleMaximize(state, win.id))}>
         {win.maximized ? <Minimize2 /> : <Maximize2 />}
-      </TitleButton>
+      </TitleButton>}
       <TitleButton label="Close" danger onClick={() => setState(state => ws.close(state, win.id))}><X /></TitleButton>
     </header>
-    <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+    <div className="min-h-0 flex-1 overflow-auto" onClick={event => {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      const link = event.target instanceof Element ? event.target.closest("a") : null
+      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute("download") || link.origin !== window.location.origin) return
+      const href = link.pathname + link.search
+      if (link.hash || !featureFor(href)) return
+      event.preventDefault()
+      setState(state => ws.follow(state, win.id, href, desktopSize()))
+    }}>{children}</div>
     {!maximized && <div className="absolute right-0 bottom-0 size-3 cursor-nwse-resize" aria-hidden="true"
       onPointerDown={event => track(event, "resize")} />}
   </section>

@@ -1,7 +1,7 @@
-import { AssetClassFilter } from "@/asset-class-filter"
-import { matchesAssetClass, type AssetClassSelection } from "@/lib/asset-class"
+import { FeatureNotice } from "./availability"
+import { useFeatures } from "./lib/availability"
 import { HypothesisDrafts, RunNotes } from "./research-notes"
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { LabPage } from "./lab-page"
 import { RouteTabs } from "./route-tabs"
@@ -12,14 +12,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { activeRun, createStrategiesClient, parseBacktest, strategyHref, type Backtest, type BacktestArchive, type Id, type RunEntry, type Strategy, type StrategyDetail } from "@/lib/strategies-api"
+import { activeRun, createStrategiesClient, strategyHref, type Backtest, type Id, type RunEntry, type Strategy, type StrategyDetail } from "@/lib/strategies-api"
 import { RunStatus, StrategyResult } from "./strategy-results"
 import { PerformanceRadar } from "./performance-radar"
 import { readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
 import { allTemplates } from "@/lib/strategy-templates"
 import { STRATEGY_EVENT, type StrategyEvent } from "./strategy-editor"
 
-const StrategyEditor = lazy(() => import("./strategy-editor").then(module => ({ default: module.StrategyEditor })))
 const api = createStrategiesClient()
 function storedDraft(id: string, version: string) {
   try { return readStrategyDraft(window.localStorage, id, version) }
@@ -50,7 +49,7 @@ function StrategyList({ navigate }: { navigate: (href: string) => void }) {
   const [strategies, setStrategies] = useState<Strategy[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [template, setTemplate] = useState("Flat baseline")
+  const [template, setTemplate] = useState("Block starter")
   const [creating, setCreating] = useState(false)
   const [retry, setRetry] = useState(0)
 
@@ -78,7 +77,7 @@ function StrategyList({ navigate }: { navigate: (href: string) => void }) {
 
   return <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
     <Card>
-      <CardHeader><CardTitle>New strategy</CardTitle><CardDescription>Start from a template, then edit it as Python or blocks in the editor window.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>New strategy</CardTitle><CardDescription>Start with a trading rule or choose Flat baseline to build your own.</CardDescription></CardHeader>
       <CardContent>
         <form className="grid gap-4" onSubmit={create}>
           <label className="grid gap-2 text-sm font-medium">Name<Input name="name" required disabled={creating} /></label>
@@ -88,7 +87,7 @@ function StrategyList({ navigate }: { navigate: (href: string) => void }) {
               options={Object.keys(allTemplates).map(name => ({ value: name, label: name }))} />
           </div>
           <Failure error={error} />
-          <Button type="submit" className="justify-self-start" disabled={creating}>{creating ? "Creating…" : "Create and open editor"}</Button>
+          <Button type="submit" className="justify-self-start" disabled={creating}>{creating ? "Creating…" : "Create strategy"}</Button>
         </form>
       </CardContent>
     </Card>
@@ -107,57 +106,7 @@ function StrategyList({ navigate }: { navigate: (href: string) => void }) {
   </div>
 }
 
-function BacktestForm({ feeds, version, dirty, disabled, start }: {
-  feeds: BacktestArchive[]; version: string; dirty: boolean; disabled: boolean; start: (form: FormData) => void
-}) {
-  const [selected, setFeed] = useState("")
-  const [assetClass, setAssetClass] = useState<AssetClassSelection>("all")
-  const available = feeds.filter(feed => matchesAssetClass(feed.class, assetClass))
-  const archive = available.find(({ id }) => id === selected) ?? available[0]
-  const feed = archive?.id ?? ""
-  const utc = (ms: number) => new Date(ms).toISOString().slice(0, 16)
-  return <Card>
-    <CardHeader><CardTitle>Backtest <code className="text-sm">{version.slice(0, 12)}</code></CardTitle>
-      <CardDescription>{dirty ? "This run uses the saved source. Save a new version to run your draft." : "Choose an hourly archive and UTC hours. The end is exclusive."}</CardDescription>
-    </CardHeader>
-    <CardContent>
-      <form className="grid gap-4" onSubmit={event => {
-        event.preventDefault()
-        const form = new FormData(event.currentTarget)
-        if (!feed) return
-        form.set("feed_id", feed)
-        start(form)
-      }}>
-        <AssetClassFilter value={assetClass} onChange={setAssetClass} />
-        <div className="grid gap-2 text-sm font-medium">
-          <label htmlFor="backtest-feed">Hourly candle feed</label>
-          <Options id="backtest-feed" value={feed} onChange={setFeed} placeholder="No hourly archives with coverage"
-            options={available.map(({ id }) => ({ value: id, label: id }))} />
-        </div>
-        {archive && <details className="text-sm text-muted-foreground" open={archive.ranges.length === 1}>
-          <summary>Available UTC ranges ({archive.ranges.length})</summary>
-          <ul className="mt-1 max-h-32 overflow-auto">
-            {archive.ranges.map(([from, to]) => <li key={from}>{utc(from).replace("T", " ")} → {utc(to).replace("T", " ")}</li>)}
-          </ul>
-        </details>}
-        <div key={feed} className="grid grid-cols-2 gap-3">
-          <label className="grid gap-2 text-sm font-medium">Start (UTC)<Input name="start" type="datetime-local" step={3600} defaultValue={archive && utc(archive.start)} required /></label>
-          <label className="grid gap-2 text-sm font-medium">End (UTC)<Input name="end" type="datetime-local" step={3600} defaultValue={archive && utc(archive.end)} required /></label>
-        </div>
-        <label className="grid gap-2 text-sm font-medium">Fee (basis points)<Input name="fee_bps" type="number" step="any" min="0" aria-describedby="backtest-fee-range" required />
-          <span id="backtest-fee-range" className="text-sm font-normal text-muted-foreground">0 or more, below 10,000.</span>
-        </label>
-        <label className="grid gap-2 text-sm font-medium">Parameters (JSON)
-          <textarea name="params" defaultValue="{}" required rows={3}
-            className="rounded-md border bg-input/30 px-3 py-2 font-mono text-sm focus-visible:outline-ring" />
-        </label>
-        <Button type="submit" className="justify-self-start" disabled={disabled || !feed}>Run backtest</Button>
-      </form>
-    </CardContent>
-  </Card>
-}
-
-function useRunHistory(id: string, revision: number) {
+function useRunHistory(id: string | null, revision: number) {
   const [runs, setRuns] = useState<RunEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -165,6 +114,7 @@ function useRunHistory(id: string, revision: number) {
     let closed = false
     let timer: ReturnType<typeof setTimeout>
     async function load() {
+      if (!id) return
       try {
         const list = await api.runs(id)
         if (closed) return
@@ -247,15 +197,13 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
   const [version, setVersion] = useState("")
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [feedError, setFeedError] = useState<string | null>(null)
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
-  const [feeds, setFeeds] = useState<BacktestArchive[]>([])
   const [retry, setRetry] = useState(0)
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState("")
   const [comparison, setComparison] = useState("")
-  const { runs, error: historyError } = useRunHistory(id, revision)
+  const { runs, error: historyError } = useRunHistory(tab === "evidence" ? id : null, revision)
 
   useEffect(() => {
     let closed = false
@@ -272,17 +220,6 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
       }
     }
     void load()
-    async function loadArchives() {
-      try {
-        const archives = await api.archives()
-        if (closed) return
-        setFeeds(archives)
-        setFeedError(null)
-      } catch (error) {
-        if (!closed) setFeedError(errorText(error))
-      }
-    }
-    void loadArchives()
     return () => { closed = true }
   }, [id, retry])
 
@@ -309,9 +246,6 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
     return () => window.removeEventListener(STRATEGY_EVENT, changed)
   }, [id, detail])
 
-  function configureBacktest() {
-    navigate(`${strategyHref(id)}?tab=backtests`)
-  }
   const runOptions = (runs ?? []).map(run => ({
     value: String(run.id), label: `#${run.trial_number} · ${run.state}`,
   }))
@@ -353,7 +287,7 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
       </div>
       <RouteTabs label="Strategy" active={tab} navigate={navigate} tabs={[
         { key: "code", label: "Code", href: strategyHref(id) },
-        { key: "backtests", label: "Backtests", href: `${strategyHref(id)}?tab=backtests` },
+        { key: "backtests", label: "Backtests", status: "soon", href: `${strategyHref(id)}?tab=backtests` },
         { key: "evidence", label: "Evidence", href: `${strategyHref(id)}?tab=evidence` },
       ]} />
       {tab === "code" && (
@@ -373,55 +307,23 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
           <Card className="min-w-0">
             <CardHeader><CardTitle><code>strategy.py</code></CardTitle></CardHeader>
             <CardContent className="grid min-w-0 gap-4">
-              {historical ? <>
+              {historical ? (
                 <p className="text-sm text-muted-foreground">Source is available only for the current version.</p>
-                <Button variant="outline" className="justify-self-start" onClick={configureBacktest}>Configure backtest</Button>
-              </> : <>
+              ) : <>
                 <p className="text-sm text-muted-foreground">
-                  {detail.read_only ? "Read-only starter. The editor shows its Python and blocks without saving."
-                    : dirty ? "An unsaved draft is open in the editor." : "Edit the Python and the blocks side by side in the editor window."}
+                  {detail.read_only ? "Read-only starter. Open the builder to inspect the source."
+                    : dirty ? "An unsaved draft is open in the editor." : "Edit this strategy in Python or blocks."}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button className="justify-self-start" onClick={() => navigate(`${strategyHref(id)}?tab=editor`)}>Open editor</Button>
-                  <Button variant="outline" onClick={configureBacktest}>Configure backtest</Button>
-                </div>
+                <Button className="justify-self-start" onClick={() => navigate(`${strategyHref(id)}?tab=editor`)}>Open builder</Button>
               </>}
             </CardContent>
           </Card>
         </div>
       )}
-      {tab === "backtests" && <div className="grid gap-2">
-          <Failure error={feedError} />
-          <BacktestForm feeds={feeds} version={version} dirty={dirty && !historical} disabled={busy}
-            start={form => void action(async () => {
-              const run = await api.start(id, parseBacktest(version, form))
-              setSelected(String(run))
-              setComparison("")
-              setRevision(value => value + 1)
-            })} />
-        </div>}
-      {tab === "evidence" && <><Card>
-        <CardHeader><CardTitle>Dashboard trial record</CardTitle></CardHeader>
-        <CardContent className="grid gap-2">
-          <Failure error={historyError} />
-          {!runs && !historyError && <Skeleton className="h-12" />}
-          {runs?.length === 0 && <p>No trials recorded.</p>}
-          {runs?.map(run => <div key={run.id} className="flex items-center gap-2 text-sm">
-            <Button size="sm" variant="link" onClick={() => {
-              setSelected(String(run.id))
-              setComparison("")
-              navigate(`${strategyHref(id)}?tab=backtests`)
-            }}>Trial #{run.trial_number}</Button>
-            <RunStatus state={run.state} />
-          </div>)}
-        </CardContent>
-      </Card>
-      <LabPage path="/runs" strategyId={id} />
-      </>}
     </>}
-    {detail && tab === "backtests" && <><Card>
+    {detail && tab === "evidence" && <><Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">Dashboard backtests {runs && <Badge variant="outline">N = {runs.length}</Badge>}</CardTitle>
+        <CardTitle className="flex items-center gap-2">Trial history {runs && <Badge variant="outline">N = {runs.length}</Badge>}</CardTitle>
         <CardDescription>Every recorded trial counts, including failed and cancelled runs.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -455,43 +357,50 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
     </Card>
     {primary && <RunResults key={`${primary}/${comparison}`} primary={primary}
       comparison={comparison === primary ? "" : comparison} revision={revision} busy={busy} cancel={cancel} />}
+    <LabPage path="/runs" strategyId={id} />
     </>}
   </>
 }
 
-export function StrategiesPage({ id, params, navigate, onTitle }: {
+export function StrategiesPage({ id, params, navigate }: {
   id: string | null
   params: URLSearchParams
   navigate: (href: string) => void
-  onTitle: (title: string) => void
 }) {
+  const features = useFeatures()
+  const dashboard = features.strategies === "ready"
   const view = params.get("view")
   const tab = params.get("tab")
-  if (id !== null && params.get("tab") === "editor") return <Suspense fallback={<Skeleton className="h-96" />}>
-    <StrategyEditor key={id} id={id} navigate={navigate} onTitle={onTitle} />
-  </Suspense>
-  if (id !== null) return <StrategyWorkspace key={id} id={id} tab={tab === "backtests" || tab === "evidence" ? tab : "code"} navigate={navigate} />
-  const catalog = view === "gates" || view === "backtests" ? view : "all"
+  if (id !== null && tab === "backtests") return <>
+    <Button variant="link" className="justify-self-start px-0" asChild><a href={strategyHref(id)}>Open strategy</a></Button>
+    <FeatureNotice label="Backtests" status="soon" />
+  </>
+  if (id !== null) return <StrategyWorkspace key={id} id={id} tab={tab === "evidence" ? tab : "code"} navigate={navigate} />
+  const catalog = view === "gates" || view === "backtests" || view === "runs" ? view : "all"
   return <>
     <RouteTabs label="Strategy catalog" active={catalog} navigate={navigate} tabs={[
       { key: "all", label: "All strategies", href: "/strategies" },
-      { key: "backtests", label: "Backtests", href: "/strategies?view=backtests" },
-      { key: "gates", label: "Gate status", href: "/strategies?view=gates" },
+      { key: "backtests", label: "Backtests", status: "soon", href: "/strategies?view=backtests" },
+      { key: "runs", label: "Run history", href: "/strategies?view=runs" },
+      { key: "gates", label: features.lab === "ready" ? "Gate status" : "Hypotheses", href: "/strategies?view=gates" },
     ]} />
     {catalog === "all" ? <>
-      <StrategyList navigate={navigate} />
+      {dashboard ? <StrategyList navigate={navigate} /> : <FeatureNotice label="Strategy editor" status={features.strategies} />}
       <LabPage key="studies" path="/studies" />
-    </> : catalog === "gates" ? <><HypothesisDrafts /><LabPage key="gates" path="/funnel" /></>
-      : <><DashboardBacktests /><h2 className="text-lg font-semibold">Lab runs</h2>
+    </> : catalog === "backtests" ? <FeatureNotice label="Backtests" status="soon" />
+      : catalog === "gates" ? <>{dashboard && <HypothesisDrafts />}<LabPage key="gates" path="/funnel" /></>
+      : <>{dashboard && <DashboardHistory />}{features.lab === "ready" && <h2 className="text-lg font-semibold">Lab runs</h2>}
         <LabPage key="runs" path="/runs" />
-        {params.get("report") === "compare"
+        {features.lab === "ready" && (features.compare !== "ready"
+          ? <FeatureNotice label="Archived Lab comparison" status={features.compare} />
+          : params.get("report") === "compare"
           ? <LabPage key="compare" path="/compare" />
-          : <a className="justify-self-start text-sm underline" href="/strategies?view=backtests&report=compare">Archived Lab comparison</a>}
+          : <a className="justify-self-start text-sm underline" href="/strategies?view=runs&report=compare">Archived Lab comparison</a>)}
       </>}
   </>
 }
 
-function DashboardBacktests() {
+function DashboardHistory() {
   const [strategies, setStrategies] = useState<Strategy[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [selected, setSelected] = useState("")
@@ -506,7 +415,7 @@ function DashboardBacktests() {
   }, [])
   const id = selected || strategies?.[0]?.id || ""
   return <Card>
-    <CardHeader><CardTitle>Dashboard backtests</CardTitle></CardHeader>
+    <CardHeader><CardTitle>Recorded trials</CardTitle></CardHeader>
     <CardContent className="grid gap-3">
       <Failure error={failure} />
       {!failure && !strategies && <Skeleton className="h-12" />}
@@ -530,6 +439,6 @@ function DashboardRunList({ id }: { id: string }) {
     {runs?.map(run => <div key={run.id} className="flex items-center gap-2 text-sm">
       <span>Trial #{run.trial_number}</span><RunStatus state={run.state} />
     </div>)}
-    <a className="justify-self-start text-sm underline" href={`${strategyHref(id)}?tab=backtests`}>Open backtests and compare runs</a>
+    <a className="justify-self-start text-sm underline" href={`${strategyHref(id)}?tab=evidence`}>Compare recorded runs</a>
   </>
 }

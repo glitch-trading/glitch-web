@@ -1,23 +1,8 @@
-import { STARTER_SOURCE } from "./strategy-blocks.ts"
+import { FLAT_SOURCE, MOMENTUM_SOURCE, STARTER_SOURCE } from "./strategy-blocks.ts"
 
 export const templates = {
-  "Flat baseline": `from array import array
-
-class Flat:
-    def signal(self, batch, params):
-        return array("b", [0] * len(batch.candles))
-`,
-  "Hourly momentum": `from array import array
-
-class Momentum:
-    def signal(self, batch, params):
-        candles = batch.candles
-        signals = array("b")
-        for i, candle in enumerate(candles):
-            rising = i > 0 and candle.close > candles[i - 1].close
-            signals.append(1 if rising else 0)
-        return signals
-`,
+  "Flat baseline": FLAT_SOURCE,
+  "Hourly momentum": MOMENTUM_SOURCE,
 }
 
 export const allTemplates: Record<string, string> = { ...templates, "Block starter": STARTER_SOURCE }

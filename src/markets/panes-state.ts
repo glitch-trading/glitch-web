@@ -21,32 +21,36 @@ export function movePane(order: PaneKey[], from: string, to: PaneKey): PaneKey[]
 }
 
 function stored(key: string, check: (value: unknown) => value is PaneKey[], fallback: PaneKey[]): PaneKey[] {
-  const raw = window.localStorage.getItem(key)
-  if (raw === null) return fallback
   try {
+    const raw = window.localStorage.getItem(key)
+    if (raw === null) return fallback
     const value: unknown = JSON.parse(raw)
     if (!check(value)) throw new Error(`expected panels from ${paneKeys.join(", ")}`)
     return value
   } catch (error) {
     console.warn(`Discarded the saved market panels: ${error instanceof Error ? error.message : String(error)}`)
-    window.localStorage.removeItem(key)
     return fallback
   }
 }
 const isList = (value: unknown): value is PaneKey[] => Array.isArray(value) && value.every(isPane)
 const isOrder = (value: unknown): value is PaneKey[] => isList(value) && value.length === paneKeys.length && new Set(value).size === paneKeys.length
 
+function save(key: string, panes: PaneKey[]) {
+  try { window.localStorage.setItem(key, JSON.stringify(panes)) }
+  catch (error) { console.warn("Could not save the market panels", error) }
+}
+
 export function usePaneLayout() {
   const [closed, setClosedState] = useState(() => stored(CLOSED_KEY, isList, []))
   const [order, setOrder] = useState(() => stored(ORDER_KEY, isOrder, paneKeys))
   function setClosed(next: PaneKey[]) {
     const unique = [...new Set(next)]
-    window.localStorage.setItem(CLOSED_KEY, JSON.stringify(unique))
+    save(CLOSED_KEY, unique)
     setClosedState(unique)
   }
   function move(from: string, to: PaneKey) {
     const next = movePane(order, from, to)
-    window.localStorage.setItem(ORDER_KEY, JSON.stringify(next))
+    save(ORDER_KEY, next)
     setOrder(next)
   }
   return { closed, setClosed, order, move }

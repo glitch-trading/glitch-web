@@ -5,23 +5,20 @@
     --color-surface-2: #14141a;
     --color-border: #1f2030;
     --color-text: #ffffff;
-    --color-muted: #6b7280;
+    --color-muted: var(--muted-foreground);
     --color-accent: #22c55e;
     --color-success: #22c55e;
     --color-danger: #ef4444;
     --color-hover: rgb(255 255 255 / 0.05);
-    --color-grid: #232838;
+    --color-grid: color-mix(in srgb, var(--color-text) 6%, transparent);
     --color-minimap-mask: rgba(11, 13, 18, 0.7);
-    --kind-source-bg: #1c2030;
-    --kind-source-fg: #9aa3b8;
-    --kind-indicator-bg: #2a2350;
-    --kind-indicator-fg: #a89cff;
-    --kind-condition-bg: #3a2f1f;
-    --kind-condition-fg: #fbbf24;
-    --kind-action-bg: #173726;
-    --kind-action-fg: #4ade80;
-    --kind-var-bg: #2a1f3a;
-    --kind-var-fg: #d8b4fe;
+    --color-blue: #60a5fa;
+    --color-logic: #c4a2ff;
+    --color-signal: #2dd4bf;
+    --node-amber: #fbbf24;
+    --color-cyan: #22d3ee;
+    --color-magenta: #ec4899;
+    --xy-minimap-background-color: var(--color-surface);
     --xy-controls-button-color: var(--color-bg);
     --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     background: var(--color-bg);
@@ -37,4 +34,64 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 1px;
   }
+}
+
+.block-builder .logic-canvas {
+  --xy-edge-stroke: var(--color-cyan);
+  --xy-edge-stroke-width: 1.5;
+  --xy-edge-label-color: var(--color-cyan);
+  --xy-edge-label-background-color: var(--color-surface-2);
+  --xy-handle-background-color: var(--color-accent);
+}
+
+.strategy-port {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-110%);
+  background: var(--color-bg);
+  padding-inline: 2px;
+  pointer-events: none;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.block-builder .strategy-node .react-flow__handle {
+  border: none;
+  width: 8px;
+  height: 8px;
+  opacity: 0.45;
+}
+
+.block-builder .strategy-node:is(:hover, [data-selected="true"]) .react-flow__handle,
+.block-builder .strategy-node .react-flow__handle.connectingto {
+  opacity: 1;
+}
+
+.block-builder .logic-canvas .strategy-node .react-flow__handle {
+  visibility: hidden;
+}
+
+.block-builder > [data-split="true"] {
+  --inspector-height: min(12rem, 30%);
+  position: relative;
+  flex-direction: column;
+}
+
+.block-builder > [data-split="true"] > aside:last-child {
+  width: 100%;
+  height: var(--inspector-height);
+  max-height: none;
+  border-top: 1px solid var(--color-border);
+  border-left: 0;
+}
+
+.block-builder > [data-split="true"] > aside[aria-label="Add node"] {
+  position: absolute;
+  z-index: 8;
+  inset: 0 auto var(--inspector-height) 0;
+  width: 12rem;
+  max-height: none;
+  flex-direction: column;
+  border-right: 1px solid var(--color-border);
 }
