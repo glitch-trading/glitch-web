@@ -11,8 +11,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		const fixture = createPaperRunner()
 		let changeVersionOnStart = true
 		let failNextPreview = false
-		let reconnectCheck: Promise<void> | undefined
+		let holdStateChecks = false
+		const reconnect = Promise.withResolvers<void>()
+		const background = Promise.withResolvers<void>()
+		let heldChecks = 0
 		await page.setViewportSize(viewport)
+		await page.clock.install()
 		await page.route(`${base}/**`, async route => {
 			const path = new URL(route.request().url()).pathname
 			const file = resolve(dist, path.startsWith("/assets/") ? `.${path}` : "index.html")
@@ -30,7 +34,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 				json: { ...strategy, versions: [version], source: FLAT_SOURCE },
 			})
 			if (!path.startsWith(prefix)) return route.fulfill({ status: 404 })
-			if (path === prefix && request.method() === "GET") await reconnectCheck
+			if (path === prefix && request.method() === "GET" && holdStateChecks) {
+				await (++heldChecks === 1 ? reconnect.promise : background.promise)
+			}
 			if (path === prefix + "/preview" && failNextPreview) {
 				failNextPreview = false
 				return route.fulfill({ status: 503, json: {} })
@@ -52,8 +58,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await expect(page.getByText("Indicative estimate")).toBeVisible()
 		await page.screenshot({ path: test.info().outputPath("ready.png") })
 		const start = page.getByRole("button", { name: "Start paper session" })
-		const reconnect = Promise.withResolvers<void>()
-		reconnectCheck = reconnect.promise
+		holdStateChecks = true
 		fixture.saveVersion()
 		const checking = page.waitForRequest(request => request.url().endsWith("/paper") && request.method() === "GET")
 		await page.evaluate(() => window.dispatchEvent(new Event("online")))
@@ -63,10 +68,14 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 			await expect(page.getByText("Checking saved runner state…")).toBeVisible()
 			await start.scrollIntoViewIfNeeded()
 			await page.screenshot({ path: test.info().outputPath("reconnecting.png") })
-		} finally {
+			await page.clock.runFor(5000)
 			reconnect.resolve()
+			await expect(page.getByText("Preview is out of date. Refresh it before starting.")).toBeVisible()
+		} finally {
+			holdStateChecks = false
+			reconnect.resolve()
+			background.resolve()
 		}
-		await expect(page.getByText("Preview is out of date. Refresh it before starting.")).toBeVisible()
 		await expect(start).toBeDisabled()
 		await expect(page.getByText("No active paper session.")).toBeVisible()
 		await page.screenshot({ path: test.info().outputPath("stale-on-reconnect.png") })
