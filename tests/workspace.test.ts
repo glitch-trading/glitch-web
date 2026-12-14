@@ -49,6 +49,18 @@ test("links navigate their window, but the editor always opens its own", () => {
   assert.throws(() => follow(state, 9, "/markets", desk), /unknown window/)
 })
 
+test("opening the portfolio from a runner keeps the runner window and portfolio drill-down separate", () => {
+  const runner = "/strategies/s1?tab=paper"
+  const fill = "/portfolio?group=g1&leg=l1&event=f1"
+  let state = follow(open(empty, runner, desk), 1, "/portfolio", desk)
+  assert.deepEqual(state.windows.map(href), [runner, "/portfolio"])
+  state = follow(state, 2, fill, desk)
+  assert.deepEqual(state.windows.map(href), [runner, fill])
+  state = close(state, 1)
+  assert.deepEqual(state.windows.map(href), [fill])
+  assert.equal(state.focused, 2)
+})
+
 test("a dialog opens its own small window, and the dock never focuses it", () => {
   let state = follow(open(empty, "/markets/news", desk), 1, "/markets/news/add", desk)
   assert.deepEqual(state.windows.map(href), ["/markets/news", "/markets/news/add"])
