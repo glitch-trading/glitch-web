@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
 import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { ChartContainer } from "@/components/ui/chart"
@@ -8,7 +8,7 @@ import { formatAge } from "@/lib/feed-format"
 import { pollFeedRequests } from "@/lib/feed-polling"
 import { metrics, portfolioId, PortfolioAccessDenied, readPortfolio, type PortfolioSnapshot } from "@/lib/portfolio"
 
-const portfolioKeys = ["account", "strategy", "group", "leg"] as const
+const portfolioKeys = ["account", "strategy", "group", "leg", "event"] as const
 const actions = ["Pause", "Cancel", "Reduce", "Flatten", "Reconcile"]
 const chart = {
 	gross: { label: "Gross", color: "var(--chart-2)" },
@@ -54,8 +54,15 @@ function Exposure({ data }: { data: PortfolioSnapshot }) {
 
 type Leg = PortfolioSnapshot["groups"][number]["legs"][number]
 
-function LegEvidence({ leg, asOf }: { leg: Leg; asOf: string }) {
+function LegEvidence({ leg, asOf, eventId, eventHref, openEvent }: {
+	leg: Leg
+	asOf: string
+	eventId: string | null
+	eventHref: (id: string) => string
+	openEvent: (event: MouseEvent<HTMLAnchorElement>) => void
+}) {
 	const inputAge = leg.inputAt ? formatAge(Math.max(0, (Date.parse(asOf) - Date.parse(leg.inputAt)) / 1_000)) : "Unavailable"
+	const focusEvent = useCallback((link: HTMLAnchorElement | null) => link?.focus(), [])
 	return <>
 		<dl className="grid grid-cols-2 gap-3">
 			{[
@@ -69,38 +76,48 @@ function LegEvidence({ leg, asOf }: { leg: Leg; asOf: string }) {
 			</div>)}
 		</dl>
 		<h3 className="mt-5 border-t pt-3 font-medium">Event timeline</h3>
+		{eventId && !leg.events.some(event => event.id === eventId) &&
+			<p role="status" className="break-words py-2">Event {eventId} is unavailable in this snapshot.</p>}
 		{leg.events.length === 0 ? <p className="py-2 text-muted-foreground">No recorded events.</p> :
 			<ol className="divide-y">{leg.events.map(event => <li key={event.id} className="space-y-1 break-words py-3">
 				<p>{event.kind}</p>
-				<p className="text-muted-foreground">Event {event.id}</p>
-				<time className="text-muted-foreground" dateTime={event.at}>{event.at}</time>
+				<a href={eventHref(event.id)} onClick={openEvent} aria-current={event.id === eventId || undefined}
+					ref={event.id === eventId ? focusEvent : undefined}
+					className="underline underline-offset-2 focus-visible:outline-ring aria-[current=true]:font-semibold">
+					Event {event.id}
+				</a>
+				<time className="block text-muted-foreground" dateTime={event.at}>{event.at}</time>
 				{event.order && <p>Order {event.order}</p>}
 				<p>{amount(event.quantity, leg.unit)} at {amount(event.price, leg.priceUnit)}</p>
 			</li>)}</ol>}
 	</>
 }
 
-export function PortfolioPage({ params, navigate }: {
+export function PortfolioPage({ focused, params, navigate }: {
+	focused: boolean
 	params: URLSearchParams
 	navigate: (href: string) => void
 }) {
-	const [account, strategy, groupId, legId] = portfolioKeys.map(key => portfolioId(params, key))
+	const [account, strategy, groupId, legId, eventId] = portfolioKeys.map(key => portfolioId(params, key))
 	const invalid = Array.from(params.keys()).some(key => !portfolioKeys.some(allowed => allowed === key))
-		|| [account, strategy, groupId, legId].some((value, index) => value === null && params.has(portfolioKeys[index]))
+		|| [account, strategy, groupId, legId, eventId].some((value, index) => value === null && params.has(portfolioKeys[index]))
 		|| (groupId === null) !== (legId === null)
+		|| (eventId !== null && legId === null)
 	if (invalid) return <Alert variant="destructive" role="alert">
 		<AlertTitle>Invalid portfolio link</AlertTitle>
 		<AlertDescription><a className="underline" href="/portfolio">Open portfolio</a></AlertDescription>
 	</Alert>
-	return <PortfolioScope key={JSON.stringify([account, strategy])} account={account} strategy={strategy}
-		groupId={groupId} legId={legId} navigate={navigate} />
+	return <PortfolioScope focused={focused} key={JSON.stringify([account, strategy])} account={account} strategy={strategy}
+		groupId={groupId} legId={legId} eventId={eventId} navigate={navigate} />
 }
 
-function PortfolioScope({ account, strategy, groupId, legId, navigate }: {
+function PortfolioScope({ focused, account, strategy, groupId, legId, eventId, navigate }: {
+	focused: boolean
 	account: string | null
 	strategy: string | null
 	groupId: string | null
 	legId: string | null
+	eventId: string | null
 	navigate: (href: string) => void
 }) {
 	const [view, setView] = useState<{ data: PortfolioSnapshot | null; error: string | null }>({ data: null, error: null })
@@ -125,7 +142,7 @@ function PortfolioScope({ account, strategy, groupId, legId, navigate }: {
 	const { data, error } = view
 	const group = data?.groups.find(row => row.id === groupId)
 	const leg = group?.legs.find(row => row.id === legId)
-	function href(scope: { account?: string | null; strategy?: string | null; group?: string; leg?: string } = {}) {
+	function href(scope: Partial<Record<typeof portfolioKeys[number], string | null>> = {}) {
 		const query = new URLSearchParams()
 		for (const [key, value] of Object.entries({ account, strategy, ...scope })) {
 			if (value) query.set(key, value)
@@ -133,10 +150,10 @@ function PortfolioScope({ account, strategy, groupId, legId, navigate }: {
 		return query.size ? `/portfolio?${query}` : "/portfolio"
 	}
 
-	function openLeg(event: MouseEvent<HTMLAnchorElement>) {
+	function followEvidence(event: MouseEvent<HTMLAnchorElement>) {
 		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
 		event.preventDefault()
-		opener.current = event.currentTarget
+		if (!legId) opener.current = event.currentTarget
 		navigate(event.currentTarget.getAttribute("href") ?? href())
 	}
 
@@ -194,7 +211,7 @@ function PortfolioScope({ account, strategy, groupId, legId, navigate }: {
 					<ul className="divide-y">{data.groups.map(row => <li key={row.id} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_2fr]">
 						<div className="break-words"><h3>{row.id}</h3><p className="text-muted-foreground">{row.strategy} · {row.status}</p></div>
 						<ul className="grid gap-1">{row.legs.map(item => <li key={item.id} className="break-words">
-							<a className="underline underline-offset-2 focus-visible:outline-ring" href={href({ group: row.id, leg: item.id })} onClick={openLeg}>
+							<a className="underline underline-offset-2 focus-visible:outline-ring" href={href({ group: row.id, leg: item.id })} onClick={followEvidence}>
 								{item.instrument} · {item.provider}
 							</a>
 							<p className={item.unbalanced ? "text-caution" : "text-muted-foreground"}>
@@ -205,9 +222,10 @@ function PortfolioScope({ account, strategy, groupId, legId, navigate }: {
 			</section>
 		</>}
 
-		<Sheet open={groupId !== null && legId !== null} onOpenChange={open => { if (!open) navigate(href()) }}>
+		<Sheet open={focused && groupId !== null && legId !== null} onOpenChange={open => { if (!open) navigate(href()) }}>
 			<SheetContent className="w-full overflow-y-auto sm:max-w-md" onCloseAutoFocus={event => {
 				event.preventDefault()
+				if (!focused) return
 				if (opener.current?.isConnected) opener.current.focus()
 				else heading.current?.focus()
 			}}>
@@ -217,7 +235,8 @@ function PortfolioScope({ account, strategy, groupId, legId, navigate }: {
 				</SheetHeader>
 				<div className="px-4 pb-4">
 					{error && <p role="alert" className="mb-3">{data ? "Stale evidence. " : ""}{error}</p>}
-					{leg && data ? <LegEvidence leg={leg} asOf={data.asOf} />
+					{leg && data ? <LegEvidence leg={leg} asOf={data.asOf} eventId={eventId}
+						eventHref={event => href({ group: groupId, leg: legId, event })} openEvent={followEvidence} />
 						: !error && <p role="status">{data ? "Leg unavailable in this snapshot." : "Loading leg evidence…"}</p>}
 				</div>
 			</SheetContent>

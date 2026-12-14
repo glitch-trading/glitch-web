@@ -31,6 +31,7 @@ const partial: PortfolioSnapshot = {
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
 	test(`portfolio evidence and reconnect at ${viewport.width}px`, async ({ page }) => {
+		test.setTimeout(45_000)
 		let state: PortfolioSnapshot | number = healthy
 		const mutations: string[] = []
 		await page.setViewportSize(viewport)
@@ -68,13 +69,24 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await expect(drawer.getByText("Event fill-4")).toBeVisible()
 		await expect(drawer.getByText("Order order-7")).toBeVisible()
 		await expect(drawer.getByText("6 BETA", { exact: true })).toBeVisible()
+		const fill = drawer.getByRole("link", { name: "Event fill-4" })
+		await fill.focus()
+		await page.keyboard.press("Enter")
+		await expect(page).toHaveURL(/&event=fill-4$/)
+		await expect(fill).toHaveAttribute("aria-current", "true")
 		await page.screenshot({ path: test.info().outputPath("partial.png") })
 		await page.reload()
+		await expect(fill).toBeFocused()
 		await expect(drawer.getByText("Order order-7")).toBeVisible()
+		state = 503
+		await expect(drawer.getByRole("alert")).toContainText("Stale evidence.")
+		await expect(fill).toHaveAttribute("aria-current", "true")
+		state = { ...partial, revision: 3, halted: true }
+		await expect(drawer.getByRole("alert")).toHaveCount(0)
+		await expect(fill).toHaveAttribute("aria-current", "true")
 		await page.keyboard.press("Escape")
 		await expect(drawer).toBeHidden()
 
-		state = { ...partial, revision: 3, halted: true }
 		await expect(page.getByText("Paper portfolio halted", { exact: true })).toBeVisible()
 		await expect(page.getByText("Paper operator commands are unavailable.")).toBeVisible()
 		await page.screenshot({ path: test.info().outputPath("halted.png") })
@@ -92,6 +104,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		state = 403
 		await expect(page.getByText(/Portfolio access denied/)).toBeVisible()
 		await expect(page.getByText(/Unbalanced/)).toBeHidden()
+		state = partial
+		await page.getByRole("link", { name: "BETA · Paper venue B" }).click()
+		await expect(drawer).toBeVisible()
+		await page.goto(`${base}/portfolio?group=group-42&leg=leg-b&event=missing`)
+		await expect(drawer.getByText("Event missing is unavailable in this snapshot.")).toBeVisible()
+		await expect(fill).not.toHaveAttribute("aria-current", "true")
+		await page.goto(`${base}/portfolio?event=fill-4`)
+		await expect(page.getByRole("alert").getByText("Invalid portfolio link")).toBeVisible()
+		await expect(drawer).toHaveCount(0)
 		expect(mutations).toEqual([])
 	})
 }
