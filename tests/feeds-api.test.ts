@@ -110,7 +110,7 @@ test("accepts a stale feed reported by the API", async () => {
   assert.deepEqual(await client.list("2026-12"), { datasets: [feed], rangeStart: null, rangeEnd: null, presets: [] })
 })
 
-test("uses measured history and rejects invalid chart samples", async () => {
+test("live and archive detail accept optional measured history and reject invalid chart samples", async () => {
   const valid = [{ at_ms: 60_000, ingest_latency_ms: 2000, data_age_seconds: 2 },
     { at_ms: 120_000, ingest_latency_ms: null, data_age_seconds: 62 }]
   const detail = {
@@ -120,10 +120,17 @@ test("uses measured history and rejects invalid chart samples", async () => {
     jobs: [],
   }
   const clientFor = (history: unknown) => createFeedsClient(async () => json({ ...detail, history }))
-  assert.deepEqual((await clientFor(valid).detail("base", "2024-02")).history, valid)
-  for (const invalid of [null, [...valid].reverse(), [{ ...valid[0], at_ms: 1e17 }],
-    [{ ...valid[0], ingest_latency_ms: -1 }], [{ ...valid[0], data_age_seconds: "2" }]]) {
-    await assert.rejects(clientFor(invalid).detail("base", "2024-02"), /invalid feed history/)
+  const readers = [
+    (history: unknown) => clientFor(history).liveDetail("base"),
+    (history: unknown) => clientFor(history).detail("base", "2024-02"),
+  ]
+  for (const read of readers) {
+    assert.equal((await read(undefined)).history, undefined)
+    assert.deepEqual((await read(valid)).history, valid)
+    for (const invalid of [null, [...valid].reverse(), [{ ...valid[0], at_ms: 1e17 }],
+      [{ ...valid[0], ingest_latency_ms: -1 }], [{ ...valid[0], data_age_seconds: "2" }]]) {
+      await assert.rejects(read(invalid), /invalid feed history/)
+    }
   }
 })
 
