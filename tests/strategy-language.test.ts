@@ -80,13 +80,19 @@ test("scripts need one valid trigger and a target", () => {
 
 const withBody = (body: string, head = 'trigger("candle", "1h")') => `${head}\n${body}\ntarget = 0\n`
 
+test("the editor accepts Exception in a strategy handler", () => {
+  const source = withBody("try:\n    raise Exception('invalid value')\nexcept Exception:\n    pass")
+  assert.equal(strategyProblem(source), undefined)
+  assert.deepEqual(syntaxDiagnostics(state(source)), [])
+})
+
 test("the strategy check mirrors the sandbox allowlists", () => {
   assert.equal(strategyProblem(withBody("state['n'] = len(state)\nx = state.get('n')\nvalues = deque()\nvalues.append(candle.close)")), undefined)
   assert.equal(strategyProblem(withBody("class Model:\n    def run(self):\n        return 1\nx = Model().run()\ny = [state.get(k) for k in state.keys()]")), undefined)
   assert.equal(strategyProblem(withBody("def f(value, scale=1):\n    return value * scale\nx = sorted([1], key=len)\ny = f(1, scale=2)")), undefined)
   const rejected = [
     "x = 1\ndel x", "x = pow(2, 3)", "x = format(1)", "x = repr(1)", "x = chr(1)", "x = hash(1)", "x = id(1)",
-    "x = divmod(1, 2)", "x = super()", "x = candle.volume", "x = candle.opening", "x = Exception", "x = print",
+    "x = divmod(1, 2)", "x = super()", "x = candle.volume", "x = candle.opening", "x = BaseException", "x = print",
     "state.count = 1", "state.total += 1", "a, state.count = 1, 2", "for state.count in [1]:\n    pass", "x = [1 for state.count in [1]]",
     "class Model(object):\n    pass", "try:\n    pass\nexcept* ValueError:\n    pass", "match x:\n    case P(a=1):\n        pass",
     "type Alias = int", "def f[T]():\n    pass", "with x as y:\n    pass", "x = candle._private",
