@@ -64,6 +64,7 @@ export function LivePaper({ id }: { id: string }) {
 	const [state, setState] = useState<PaperState | null>(null)
 	const [preview, setPreview] = useState<PaperPreview | null>(null)
 	const [busy, setBusy] = useState(false)
+	const [checking, setChecking] = useState(false)
 	const [error, setError] = useState("")
 	const [loadError, setLoadError] = useState("")
 	const [notice, setNotice] = useState("")
@@ -73,9 +74,10 @@ export function LivePaper({ id }: { id: string }) {
 
 	useEffect(() => {
 		let closed = false
-		async function refresh() {
+		async function refresh(recheck = false) {
 			if (pending.current) return
 			const epoch = ++operation.current
+			if (recheck) setChecking(true)
 			try {
 				const result = await api.state()
 				if (!closed && epoch === operation.current) {
@@ -87,17 +89,20 @@ export function LivePaper({ id }: { id: string }) {
 					setState(null)
 					setLoadError(error instanceof Error ? error.message : "Could not load the paper runner.")
 				}
+			} finally {
+				if (!closed && epoch === operation.current) setChecking(false)
 			}
 		}
+		const recheck = () => void refresh(true)
 		void refresh()
-		const interval = window.setInterval(refresh, 5000)
-		window.addEventListener("online", refresh)
-		window.addEventListener("focus", refresh)
+		const interval = window.setInterval(() => void refresh(), 5000)
+		window.addEventListener("online", recheck)
+		window.addEventListener("focus", recheck)
 		return () => {
 			closed = true
 			window.clearInterval(interval)
-			window.removeEventListener("online", refresh)
-			window.removeEventListener("focus", refresh)
+			window.removeEventListener("online", recheck)
+			window.removeEventListener("focus", recheck)
 		}
 	}, [api])
 
@@ -112,6 +117,7 @@ export function LivePaper({ id }: { id: string }) {
 		if (pending.current) return
 		pending.current = true
 		operation.current++
+		setChecking(false)
 		setBusy(true)
 		setError("")
 		setNotice("")
@@ -237,8 +243,9 @@ export function LivePaper({ id }: { id: string }) {
 			</form>
 			{preview && <>
 				<PreviewDetails preview={preview} strategyId={id} currentVersion={state.version} />
+				{checking && <p role="status">Checking saved runner state…</p>}
 				{(expired || stale) && <p role="status">Preview is out of date. Refresh it before starting.</p>}
-				<Button className="justify-self-start" disabled={busy || !!state.active || stale || expired || !preview.ready}
+				<Button className="justify-self-start" disabled={busy || checking || !!state.active || stale || expired || !preview.ready}
 					onClick={() => void act(() => start(preview))}>Start paper session</Button>
 			</>}
 		</>}

@@ -11,6 +11,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		const fixture = createPaperRunner()
 		let changeVersionOnStart = true
 		let failNextPreview = false
+		let reconnectCheck: Promise<void> | undefined
 		await page.setViewportSize(viewport)
 		await page.route(`${base}/**`, async route => {
 			const path = new URL(route.request().url()).pathname
@@ -29,6 +30,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 				json: { ...strategy, versions: [version], source: FLAT_SOURCE },
 			})
 			if (!path.startsWith(prefix)) return route.fulfill({ status: 404 })
+			if (path === prefix && request.method() === "GET") await reconnectCheck
 			if (path === prefix + "/preview" && failNextPreview) {
 				failNextPreview = false
 				return route.fulfill({ status: 503, json: {} })
@@ -50,6 +52,26 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await expect(page.getByText("Indicative estimate")).toBeVisible()
 		await page.screenshot({ path: test.info().outputPath("ready.png") })
 		const start = page.getByRole("button", { name: "Start paper session" })
+		const reconnect = Promise.withResolvers<void>()
+		reconnectCheck = reconnect.promise
+		fixture.saveVersion()
+		const checking = page.waitForRequest(request => request.url().endsWith("/paper") && request.method() === "GET")
+		await page.evaluate(() => window.dispatchEvent(new Event("online")))
+		await checking
+		try {
+			await expect(start).toBeDisabled({ timeout: 2000 })
+			await expect(page.getByText("Checking saved runner state…")).toBeVisible()
+			await start.scrollIntoViewIfNeeded()
+			await page.screenshot({ path: test.info().outputPath("reconnecting.png") })
+		} finally {
+			reconnect.resolve()
+		}
+		await expect(page.getByText("Preview is out of date. Refresh it before starting.")).toBeVisible()
+		await expect(start).toBeDisabled()
+		await expect(page.getByText("No active paper session.")).toBeVisible()
+		await page.screenshot({ path: test.info().outputPath("stale-on-reconnect.png") })
+		await page.getByRole("button", { name: "Preview saved plan" }).click()
+		await expect(start).toBeEnabled()
 		const rejected = page.waitForResponse(response => response.url().endsWith("/paper/start") && response.status() === 409)
 		await start.click()
 		await rejected
