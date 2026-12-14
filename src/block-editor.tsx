@@ -265,15 +265,16 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
           <h3 className="px-4 py-2 text-xs tracking-wider uppercase">Trading rules</h3>
         </div>
         <div className="flex-1 overflow-y-auto" role="region" aria-label="Inspector">
-          {!active && <div className="space-y-3 border-b p-4 text-sm">
-            {issues.length ? <ul role="alert" className="space-y-1 text-danger-text">
+          {issues.length > 0 && <div role="alert" className="border-b p-4 text-sm text-danger-text">
+            <ul className="space-y-1">
               {issues.map(issue => <li key={issue}>{issue}</li>)}
-            </ul> : <>
-              {nodes.some(node => node.data.block.kind === "python") && <p className="text-(--color-cyan)">Advanced nodes can change these signals before they are recorded.</p>}
-              {target?.kind === "action" && target.mode !== "both" && <p>Action · {modeNames[target.mode]}</p>}
-              {rules.map(rule => <p key={rule}>{rule}</p>)}
-              <p className="text-(--color-muted)">{rules.length === 2 ? "Stay flat when both or neither rule matches." : rules.length ? "Stay flat otherwise." : "Stay flat until you add a rule."}</p>
-            </>}
+            </ul>
+          </div>}
+          {!active && issues.length === 0 && <div className="space-y-3 border-b p-4 text-sm">
+            {nodes.some(node => node.data.block.kind === "python") && <p className="text-(--color-cyan)">Advanced nodes can change these signals before they are recorded.</p>}
+            {target?.kind === "action" && target.mode !== "both" && <p>Action · {modeNames[target.mode]}</p>}
+            {rules.map(rule => <p key={rule}>{rule}</p>)}
+            <p className="text-(--color-muted)">{rules.length === 2 ? "Stay flat when both or neither rule matches." : rules.length ? "Stay flat otherwise." : "Stay flat until you add a rule."}</p>
           </div>}
           <Inspector node={active} problem={active && nodeErrors?.get(active.id)} readOnly={readOnly} update={update} remove={() => { if (active) remove(active.id) }} />
         </div>
