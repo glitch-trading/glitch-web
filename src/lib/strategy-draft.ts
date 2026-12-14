@@ -32,6 +32,16 @@ export function previousDrafts(storage: Pick<Storage, "getItem">, detail: Strate
   })
 }
 
+export function discardMatchingDraft(
+  storage: Pick<Storage, "getItem" | "removeItem">,
+  id: string,
+  version: string,
+  source: string,
+) {
+  const key = draftKey(id, version)
+  if (storage.getItem(key) === source) storage.removeItem(key)
+}
+
 export async function saveStrategyDraft(
   api: Pick<ReturnType<typeof createStrategiesClient>, "save">,
   opened: StrategyDetail,
@@ -40,9 +50,7 @@ export async function saveStrategyDraft(
 ) {
   const updated = await api.save(opened.id, source, opened.version)
   try {
-    const store = storage()
-    const key = draftKey(opened.id, opened.version)
-    if (store.getItem(key) === source) store.removeItem(key)
+    discardMatchingDraft(storage(), opened.id, opened.version, source)
     return { updated, draftUnavailable: false }
   } catch {
     return { updated, draftUnavailable: true }

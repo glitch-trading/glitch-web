@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { createStrategiesClient } from "../src/lib/strategies-api.ts"
-import { previousDrafts, saveStrategyDraft, planEdit, readStrategyDraft, writeStrategyDraft } from "../src/lib/strategy-draft.ts"
+import { discardMatchingDraft, previousDrafts, saveStrategyDraft, planEdit, readStrategyDraft, writeStrategyDraft } from "../src/lib/strategy-draft.ts"
 
 test("recovers a draft only for its strategy and saved base version", () => {
   const values = new Map<string, string>()
@@ -67,5 +67,9 @@ test("editor uses the opened revision, advances on save and preserves a rejected
   ])
   const reopened = { ...saved, version: v3, versions: [v3, v2, v1], source: "remote" }
   assert.equal(readStrategyDraft(storage, opened.id, v3), null)
+  writeStrategyDraft(storage, opened.id, v3, "current draft", reopened.source)
   assert.deepEqual(previousDrafts(storage, reopened), [{ version: v2, source: "local" }])
+  writeStrategyDraft(storage, opened.id, v2, "newer edit", updated.source)
+  discardMatchingDraft(storage, opened.id, v2, "local")
+  assert.equal(readStrategyDraft(storage, opened.id, v2), "newer edit")
 })

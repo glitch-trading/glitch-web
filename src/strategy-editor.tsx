@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Skeleton } from "@/components/ui/skeleton"
 import { createStrategiesClient, strategyHref, type StrategyDetail } from "@/lib/strategies-api"
 import { parsePython, type BlockGraph, type CodeSpan } from "@/lib/strategy-blocks"
-import { previousDrafts, saveStrategyDraft, planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
+import { discardMatchingDraft, previousDrafts, saveStrategyDraft, planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
 import { allTemplates } from "@/lib/strategy-templates"
 
 const LogicEditor = lazy(() => import("./logic-editor").then(module => ({ default: module.LogicEditor })))
@@ -189,6 +189,14 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
     {olderDrafts.map(draft => <details key={draft.version} className="border-b px-3 py-2 text-sm">
       <summary>View local draft from {draft.version.slice(0, 12)}</summary>
       <textarea readOnly aria-label="Earlier draft" className="w-full font-mono" value={draft.source} />
+      <Button size="sm" variant="outline" onClick={() => {
+        try {
+          discardMatchingDraft(window.localStorage, id, draft.version, draft.source)
+          setOlderDrafts(previousDrafts(window.localStorage, detail))
+        } catch {
+          setError("Could not discard the draft. Check browser storage and try again.")
+        }
+      }}>Discard earlier draft</Button>
     </details>)}
     {(error || recovered || (draftUnavailable && dirty)) && <div className="grid shrink-0 gap-2 border-b p-2">
       {error && <Alert variant="destructive" role="alert"><AlertTitle>Strategy request failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
