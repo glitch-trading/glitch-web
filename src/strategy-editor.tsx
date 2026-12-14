@@ -126,7 +126,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
     setBusy(true)
     setError(null)
     setNotice("")
-    api.save(id, source).then(updated => {
+    api.save(id, source, detail.version).then(updated => {
       try { writeStrategyDraft(window.localStorage, id, detail.version, detail.source, detail.source) }
       catch { setDraftUnavailable(true) }
       setRecovered(false)

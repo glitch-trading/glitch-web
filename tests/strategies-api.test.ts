@@ -35,7 +35,7 @@ test("strategy responses have content hashes, current source only, and starter m
         assert.deepEqual(request?.headers, { "Content-Type": "application/json" })
         return Response.json(created, { status: 201 })
       case `PUT /api/strategies/${strategyId}`:
-        assert.deepEqual(JSON.parse(String(request?.body)), { source: newSource })
+        assert.deepEqual(JSON.parse(String(request?.body)), { source: newSource, expected_version: oldVersion })
         return Response.json(edited)
       case `GET /api/strategies/${strategyId}`:
         return Response.json(edited)
@@ -49,7 +49,7 @@ test("strategy responses have content hashes, current source only, and starter m
   assert.equal(await client.create("Hourly", oldSource), strategyId)
   assert.deepEqual(await client.list(), [starter, draft])
   assert.equal((await client.detail("breakout")).read_only, true)
-  assert.deepEqual(await client.save(strategyId, newSource), edited)
+  assert.deepEqual(await client.save(strategyId, newSource, oldVersion), edited)
   assert.deepEqual(await client.detail(strategyId), edited)
   await client.remove(strategyId)
 })

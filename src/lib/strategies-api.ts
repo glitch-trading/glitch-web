@@ -264,8 +264,8 @@ export function createStrategiesClient(fetcher: typeof fetch = (...args) => fetc
     async detail(id: string) {
       return detail(await request(`/strategies/${segment(id)}`))
     },
-    async save(id: string, source: string) {
-      return detail(await request(`/strategies/${segment(id)}`, "PUT", { source }))
+    async save(id: string, source: string, version: string) {
+      return detail(await request(`/strategies/${segment(id)}`, "PUT", { source, expected_version: version }))
     },
     async remove(id: string) {
       const result = await request(`/strategies/${segment(id)}`, "DELETE")
