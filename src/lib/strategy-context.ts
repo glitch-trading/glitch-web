@@ -11,7 +11,7 @@ export const strategyMembers = new Set([...mathMembers, ...(
 export const contextNames = ["array", "Decimal", "deque", "math", "Batch", "Candle", "Funding", "FundingEvent", "Mapping"]
 export const strategyBuiltins = (
   "abs all any bool dict enumerate filter float int isinstance iter len list map max min next object range reversed " +
-  "round set sorted str sum tuple type zip ArithmeticError AssertionError IndexError KeyError TypeError ValueError ZeroDivisionError"
+  "round set sorted str sum tuple type zip ArithmeticError AssertionError Exception IndexError KeyError TypeError ValueError ZeroDivisionError"
 ).split(" ")
 
 const pythonBuiltins = (
