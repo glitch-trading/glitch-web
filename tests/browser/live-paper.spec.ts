@@ -1,0 +1,76 @@
+import { resolve, sep } from "node:path"
+import { expect, test } from "@playwright/test"
+import { createPaperRunner } from "../fixtures/paper-runner"
+import { FLAT_SOURCE } from "../../src/lib/strategy-blocks"
+
+const base = "https://example.net"
+const dist = resolve("dist")
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+	test(`paper runner session lifecycle at ${viewport.width}px`, async ({ page }) => {
+		const fixture = createPaperRunner()
+		await page.setViewportSize(viewport)
+		await page.route(`${base}/**`, async route => {
+			const path = new URL(route.request().url()).pathname
+			const file = resolve(dist, path.startsWith("/assets/") ? `.${path}` : "index.html")
+			if (!file.startsWith(dist + sep)) return route.abort()
+			return route.fulfill({ path: file })
+		})
+		await page.route("**/api/**", async route => {
+			const request = route.request()
+			const path = new URL(request.url()).pathname
+			const prefix = "/api/strategies/demo/paper"
+			const version = (await (await fixture.request("GET")).json()).version
+			const strategy = { id: "demo", name: "Paper demo", version, read_only: false }
+			if (path === "/api/strategies") return route.fulfill({ json: { strategies: [strategy] } })
+			if (path === "/api/strategies/demo") return route.fulfill({
+				json: { ...strategy, versions: [version], source: FLAT_SOURCE },
+			})
+			if (!path.startsWith(prefix)) return route.fulfill({ status: 404 })
+			const response = await fixture.request(request.method(), request.postDataJSON() ?? undefined, path.slice(prefix.length))
+			return route.fulfill({ status: response.status, json: await response.json() })
+		})
+		await page.goto(new URL("/strategies/demo?tab=paper", base).href)
+		await expect(page.getByText("No active paper session.")).toBeVisible()
+		await page.getByLabel("Paper capital", { exact: true }).fill("1500")
+		await page.getByRole("button", { name: "Save settings" }).click()
+		await expect(page.getByText("Runner settings saved.")).toBeVisible()
+		await page.getByRole("button", { name: "Preview saved plan" }).click()
+		await expect(page.getByText("Preview ready")).toBeVisible()
+		await expect(page.getByText("Indicative estimate")).toBeVisible()
+		await page.screenshot({ path: test.info().outputPath("ready.png") })
+		const start = page.getByRole("button", { name: "Start paper session" })
+		fixture.saveVersion()
+		await start.click()
+		await expect(page.getByText(/Preview refreshed.*saved strategy version/)).toBeVisible()
+		await expect(page.getByText("No active paper session.")).toBeVisible()
+		await start.click()
+		await expect(page.getByText("Paper session started.")).toBeVisible()
+		const running = page.getByText(/^Running version/).locator("code")
+		const pinned = await running.innerText()
+		fixture.saveVersion()
+		await page.getByLabel("Paper capital", { exact: true }).fill("2000")
+		await page.getByRole("button", { name: "Save settings" }).click()
+		await expect(page.getByText("Runner settings saved.")).toBeVisible()
+		await page.reload()
+		await expect(running).toHaveText(pinned)
+		await expect(page.getByText(/^Saved version/).locator("code")).not.toHaveText(pinned)
+		await expect(page.getByLabel("Paper capital", { exact: true })).toHaveValue("2000")
+		await page.getByRole("button", { name: "Stop paper session" }).click()
+		await expect(page.getByText("Paper session stopped.")).toBeVisible()
+		fixture.blockLeg()
+		await page.getByRole("button", { name: "Preview saved plan" }).click()
+		await expect(start).toBeDisabled()
+		const blockedLeg = page.getByText("BETA · Paper venue B").locator("..")
+		for (const message of ["Adapter disabled", "Account missing", "Order book stale", "Outcome unresolved", "Operation unsupported"]) {
+			await expect(blockedLeg.getByText(message, { exact: false })).toBeVisible()
+		}
+		await expect(page.getByText("5 ALPHA")).toBeVisible()
+		await expect(blockedLeg.getByRole("link").first()).toHaveAttribute("href", /tab=editor&block=action&version=/)
+		await blockedLeg.getByRole("link").first().scrollIntoViewIfNeeded()
+		await page.screenshot({ path: test.info().outputPath("blocked.png") })
+		await blockedLeg.getByRole("link").first().click()
+		await expect(page.locator('.react-flow__node.selected[data-id="action"]')).toBeVisible()
+		await expect(page.getByRole("button", { name: "Save version" })).toHaveCount(0)
+	})
+}

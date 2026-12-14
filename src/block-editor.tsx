@@ -123,15 +123,19 @@ function toGraph(nodes: FlowNode[], edges: Edge[]): BlockGraph {
   }
 }
 
-export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHighlight }: {
+export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHighlight, focusId }: {
+  focusId?: string | null
   onOpen: (offset: number) => void
   onHighlight?: (range: CodeSpan | null) => void
   graph: BlockGraph; readOnly: boolean; onChange: (source: string) => void; onIssues: (issues: string[]) => void
 }) {
-  const initial = useMemo(() => toFlow(graph), [graph])
+  const initial = useMemo(() => {
+    const flow = toFlow(graph)
+    return { ...flow, nodes: flow.nodes.map(node => ({ ...node, selected: node.id === focusId })) }
+  }, [graph, focusId])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(() => initial.nodes.find(node => node.selected)?.id ?? null)
   const [palette, setPalette] = useState(false)
   const next = useRef(Math.max(0, ...graph.nodes.map(node => Number(node.id.replace(/^n/, "")) || 0)) + 1)
   const report = useRef({ onChange, onIssues })

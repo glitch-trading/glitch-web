@@ -164,7 +164,7 @@ export function Page({ location, navigate, onTitle }: {
   const stalled = snapshot?.health.filter(feed => feed.follow_state === "stalled") ?? []
 
   if (editor) return <div className="h-full min-h-0"><Suspense fallback={<Skeleton className="h-64 w-full" />}>
-    <StrategyEditor key={strategy} id={strategy} onTitle={onTitle} />
+    <StrategyEditor key={location} id={strategy} onTitle={onTitle} blockId={params.get("block")} blockVersion={params.get("version")} />
   </Suspense></div>
 
   return (
