@@ -3,6 +3,7 @@ import { riskCode, riskLabel, riskNames, riskProblem, readRisks, type Risk } fro
 import { actions, defaultSource, indicatorHelpers, modeNames, modes, sourceFromLines, sourceLines, sourceProblem, type MarketSource, type Mode } from "./strategy-settings.ts"
 import { contextProblems } from "./strategy-context.ts"
 import { statement, statements } from "./advanced-nodes.ts"
+import { pythonToBlocks } from "./python-blocks.ts"
 
 export const FIELDS = ["open", "high", "low", "close"] as const
 export const INDICATORS = ["highest", "lowest", "mean", "change", "rsi", "wma", "deviation"] as const
@@ -132,9 +133,8 @@ export function dataProblem(data: BlockData): string | null {
     case "risk": return riskProblem(data)
     case "action": return modes.includes(data.mode) ? null : "Choose a listed target direction."
     case "python":
-      if (/^\s*(trigger|risk)\s*\(/m.test(data.source)) return "Use the required Trigger or a Risk control."
-      if (/^(?:long|short) = /m.test(data.source)) return "Set long and short with Long and Short blocks, or assign them inside an if, for or while body."
-      return contextProblems(data.source)[0]?.message ?? (statement(data.source) ? null : "Enter one Python statement, including its indented body.")
+      if (/^(?:long|short) = /.test(data.source)) return "Set long and short with Long and Short blocks, or assign them inside an if, for or while body."
+      return contextProblems(data.source, false)[0]?.message ?? (statement(data.source) ? null : "Enter one Python statement, including its indented body.")
     case "price":
       if (!FIELDS.includes(data.field)) return `unknown field ${String(data.field)}; use ${FIELDS.join(", ")}`
       return bounded(data.ago, 0) ? null : `bars ago must be a whole number from 0 to ${MAX_BARS}`
@@ -583,31 +583,39 @@ const lines = (source: string) => source.replace(/\r\n?/g, "\n").replace(/\s+$/,
 
 export function parsePython(source: string): ParseResult {
   const text = lines(source)
-  const find = (pattern: RegExp) => {
-    const index = text.findIndex(line => pattern.test(line))
-    return index < 0 ? null : { index, match: pattern.exec(text[index]) as RegExpExecArray }
-  }
   const trigger = readTrigger(text[0])
-  const market = sourceFromLines(text)
-  if (!trigger || !market) return { ok: false, line: null, message: "Check the trigger and market filters." }
-  const program: Program = { trigger, source: market, long: null, short: null, risks: readRisks(text) }
+  if (!trigger) return { ok: false, line: null, message: "Check the trigger and market filters." }
+  const parsed = pythonToBlocks(source)
+  if (!parsed.ok) return parsed
+  const headers = parsed.blocks.map(({ from, to }) => ({
+    from, text: source.slice(from, to).split(/\r\n?|\n/, 1)[0].trimEnd(),
+  }))
+  const declarations = headers.map(header => header.text)
+  const market = sourceFromLines(declarations)
+  if (!market) return { ok: false, line: null, message: "Check the trigger and market filters." }
+  const program: Program = { trigger, source: market, long: null, short: null, risks: readRisks(declarations) }
   if (program.risks?.some(riskProblem)) return { ok: false, message: "Invalid risk limit.", line: null }
   for (const side of SIDES) {
-    const line = find(new RegExp("^" + side + " = (.+)$"))
-    if (!line) continue
+    const prefix = side + " = "
+    const header = headers.find(({ text }) => text.startsWith(prefix))
+    if (!header) continue
     try {
-      const input = line.match[1].replaceAll("event.", "candle.").replaceAll("history[", "candles[").replaceAll(".price", ".close")
+      const input = header.text.slice(prefix.length).replaceAll("event.", "candle.").replaceAll("history[", "candles[").replaceAll(".price", ".close")
       program[side] = parseCondition(input)
     } catch (error) {
       if (!(error instanceof ParseFailure)) throw error
-      return { ok: false, line: line.index + 1, message: "Line " + (line.index + 1) + ": " + error.message + "." }
+      const line = source.slice(0, header.from).split(/\r\n?|\n/).length
+      return { ok: false, line, message: "Line " + line + ": " + error.message + "." }
     }
   }
   program.mode = modes.find(mode => text.at(-1) === "target = " + actions[mode]) ?? "both"
   const generated = programToPython(program)
   const base = lines(generated)
   const start = base.length - 1
-  if (text.length > base.length) program.statements = statements(text.slice(start, -1).join("\n"))
+  if (text.length > base.length) {
+    const custom = source.split(/\r\n?|\n/).slice(start, text.length - 1).join("\n")
+    program.statements = statements(custom)
+  }
   const canonical = program.statements?.length ? programToPython(program) : generated
   const expected = lines(canonical)
   const differs = Array.from({ length: Math.max(expected.length, text.length) }, (_, index) => index)
@@ -625,7 +633,10 @@ export function parsePython(source: string): ParseResult {
     const line = index < 0 ? original.length : index + 1
     return { ok: false, line, message: `Line ${line} would be reformatted by the signal blocks.` }
   }
-  return { ok: true, graph: programToGraph(program) }
+  const graph = programToGraph(program)
+  const checked = graphToProgram(graph)
+  if ("errors" in checked) return { ok: false, line: null, message: checked.errors.join(" ") }
+  return { ok: true, graph }
 }
 
 export const COLUMN = 272

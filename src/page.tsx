@@ -18,6 +18,7 @@ import { JobsPage } from "./jobs-page"
 import { AssetClassFilter } from "./asset-class-filter"
 import { matchesAssetClass, type AssetClassSelection } from "@/lib/asset-class"
 
+const PortfolioPage = lazy(() => import("./portfolio-page").then(module => ({ default: module.PortfolioPage })))
 const CompaniesPage = lazy(() => import("./markets/companies-page").then(module => ({ default: module.CompaniesPage })))
 const NewsPage = lazy(() => import("./markets/news-page").then(module => ({ default: module.NewsPage })))
 const AddNewsSource = lazy(() => import("./markets/news-page").then(module => ({ default: module.AddNewsSource })))
@@ -67,8 +68,8 @@ function WindowTabs({ label, active, tabs, navigate }: {
   </nav>
 }
 
-export function Page({ location, navigate, onTitle }: {
-  location: string; navigate: (href: string) => void; onTitle: (title: string) => void
+export function Page({ focused, location, navigate, onTitle }: {
+  focused: boolean; location: string; navigate: (href: string) => void; onTitle: (title: string) => void
 }) {
   const [path, search] = location.split("?")
   const params = new URLSearchParams(search)
@@ -98,14 +99,15 @@ export function Page({ location, navigate, onTitle }: {
   const mode = jobsPage ? "Jobs" : archive ? "Archive" : "Feeds"
   const dataTitle = dataPages.find(([key]) => key === dataTab)?.[1] ?? "Feeds"
   const editor = strategy && params.get("tab") === "editor"
-  const title = editor ? "Editor" : services ? "Services" : strategy !== undefined || study ? "Strategies"
+  const portfolio = path === "/portfolio"
+  const title = portfolio ? "Portfolio" : editor ? "Editor" : services ? "Services" : strategy !== undefined || study ? "Strategies"
     : companies ? "Companies" : marketPlaceholder ?? (marketPage ? "Markets" : `Data · ${dataTitle}`)
   const snapshot = loaded?.mode === mode ? loaded : null
 
   useEffect(() => onTitle(title), [title, onTitle])
 
   useEffect(() => {
-    if (title === "Services" || study || strategy !== undefined || liveSources || quality || marketPage) return
+    if (portfolio || title === "Services" || study || strategy !== undefined || liveSources || quality || marketPage) return
     return pollFeedRequests(async signal => {
       const [archiveResult, liveResult, jobs, health, detail] = await Promise.allSettled([
         archive ? api.list(period) : Promise.resolve(null),
@@ -140,7 +142,7 @@ export function Page({ location, navigate, onTitle }: {
       return mode === "Feeds" || jobs.status === "rejected"
         || detail.status === "rejected" || jobs.value.jobs.some(isActiveJob) || list?.datasets.some(feed => feed.status === "syncing") === true
     }, error => setLoadError(message(error)))
-  }, [period, id, path, archive, mode, revision, study, strategy, liveSources, quality, marketPage, title])
+  }, [period, id, path, archive, mode, revision, study, strategy, liveSources, quality, marketPage, portfolio, title])
 
   async function mutate(key: string, operation: () => Promise<{ message: string; jobId: number }>) {
     setPending(key)
@@ -164,7 +166,7 @@ export function Page({ location, navigate, onTitle }: {
   const stalled = snapshot?.health.filter(feed => feed.follow_state === "stalled") ?? []
 
   if (editor) return <div className="h-full min-h-0"><Suspense fallback={<Skeleton className="h-64 w-full" />}>
-    <StrategyEditor key={strategy} id={strategy} onTitle={onTitle} />
+    <StrategyEditor key={location} id={strategy} onTitle={onTitle} blockId={params.get("block")} blockVersion={params.get("version")} />
   </Suspense></div>
 
   return (
@@ -172,7 +174,8 @@ export function Page({ location, navigate, onTitle }: {
           <section className="grid min-w-0 gap-4 p-3 sm:p-4">
             {path.startsWith("/data/") ? <WindowTabs label="Data" active={dataTab} navigate={navigate} tabs={dataPages.map(([key, label]) => [key, label, `/data/${key}`])} />
               : services && <WindowTabs label="Services" active={services.tab} navigate={navigate} tabs={servicePages} />}
-            {services?.tab === "containers" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={services.container} navigate={navigate} /></Suspense>
+            {portfolio ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><PortfolioPage focused={focused} params={params} navigate={navigate} /></Suspense>
+              : services?.tab === "containers" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={services.container} navigate={navigate} /></Suspense>
               : services ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><ServicesPage navigate={navigate} /></Suspense>
               : study ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StudyPage key={study} id={study} params={params} navigate={navigate} /></Suspense>
               : strategy !== undefined ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StrategiesPage id={strategy} params={params} navigate={navigate} /></Suspense>

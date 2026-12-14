@@ -442,8 +442,27 @@ test("cron settings accept only single-spaced fields from the engine charset", (
   assert.equal(readTrigger('trigger("cron", "0 9\t* * 1-5")'), null)
 })
 
-test("rejects a scalar projection that would strip spaces inside custom Python", () => {
-  const source = STARTER_SOURCE.replace(/^target = /m, 'note = """keep  \nthis"""\ntarget = ')
+test("custom Python preserves significant whitespace in both signal block round trips", () => {
+  const note = 'note = """keep  \n  \nthis"""'
+  const source = STARTER_SOURCE.replace(/^target = /m, note + "\ntarget = ")
+  const projected = parsed(source)
+  const custom = projected.nodes.find(node => node.data.kind === "python")
+  assert.ok(custom)
+  assert.deepEqual(custom.data, { kind: "python", source: note })
+  assert.equal(compiled(projected), source)
+  const updated = compileGraph(applyTradingRule(projected, rule))
+  assert.ok(updated.ok)
+  assert.notEqual(updated.source, source)
+  const span = updated.ranges.get(custom.id)
+  assert.ok(span)
+  assert.equal(updated.source.slice(span.from, span.to), note)
+
+  const generated = compiled(graph({ python: { kind: "python", source: note } }, []))
+  assert.equal(compiled(parsed(generated)), generated)
+})
+
+test("rejects a scalar projection that would strip trailing spaces after a statement", () => {
+  const source = STARTER_SOURCE.replace(/^target = /m, 'note = "keep"  \ntarget = ')
   const result = parsePython(source)
   assert.equal(result.ok, false)
   if (!result.ok) assert.match(result.message, /Line 4/)
@@ -453,4 +472,44 @@ test("rejects a scalar projection that would strip spaces inside custom Python",
   const edited = changeBlocks(logic, { action: "append" }, ["size = 2"])
   assert.ok(edited.ok)
   assert.equal(edited.source, source + "size = 2\n")
+})
+
+test("code with a rejected custom statement stays outside the signal graph", () => {
+  const source = STARTER_SOURCE.replace(/^target = /m, "score = state.secret\ntarget = ")
+  const result = parsePython(source)
+  assert.equal(result.ok, false)
+  if (!result.ok) assert.match(result.message, /public data fields/)
+
+  const logic = pythonToBlocks(source)
+  assert.ok(logic.ok)
+  assert.equal(blocksToPython(logic), source)
+
+  const corrected = source.replace("state.secret", 'state["score"]')
+  assert.equal(compiled(parsed(corrected)), corrected)
+})
+
+test("declaration-like lines inside Python strings round trip as custom code", () => {
+  const note = [
+    'note = """',
+    "long = True",
+    'risk("stop_loss", 2)',
+    'if batch.venue not in ["example-venue"]:',
+    '"""',
+  ].join("\n")
+  const source = compiled(graph({ python: { kind: "python", source: note } }, []))
+  assert.equal(compiled(parsed(source)), source)
+})
+
+test("malformed Python cannot project a partial signal graph", () => {
+  const source = STARTER_SOURCE.replace(/^target = /m, "note = )\ntarget = ")
+  const result = parsePython(source)
+  assert.ok(!result.ok)
+  assert.equal(result.line, 4)
+  assert.match(result.message, /Python syntax/)
+})
+
+test("custom Python blocks reject actual directive calls", () => {
+  for (const source of ['trigger("candle", "1h")', 'if long:\n    risk("stop_loss", 2)']) {
+    rejected(graph({ python: { kind: "python", source } }, []), /Use the required Trigger or a Risk control/)
+  }
 })

@@ -1,3 +1,4 @@
+import { LivePaper } from "./live-paper"
 import { FeatureNotice } from "./availability"
 import { useFeatures } from "./lib/availability"
 import { HypothesisDrafts, RunNotes } from "./research-notes"
@@ -260,7 +261,10 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
   }
 
   return <>
-    <Button variant="link" className="justify-self-start px-0" asChild><a href="/strategies">All strategies</a></Button>
+    <div className="flex flex-wrap gap-x-4">
+      <Button variant="link" className="px-0" asChild><a href="/strategies">All strategies</a></Button>
+      {tab === "paper" && <Button variant="link" className="px-0" asChild><a href="/portfolio">Open paper portfolio</a></Button>}
+    </div>
     <Failure error={loadError ?? error} />
     {loadError && <Button variant="outline" onClick={() => { setLoadError(null); setRetry(value => value + 1) }}>Retry strategy</Button>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
@@ -287,9 +291,11 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
       </div>
       <RouteTabs label="Strategy" active={tab} navigate={navigate} tabs={[
         { key: "code", label: "Code", href: strategyHref(id) },
+        { key: "paper", label: "Paper runner", href: `${strategyHref(id)}?tab=paper` },
         { key: "backtests", label: "Backtests", status: "soon", href: `${strategyHref(id)}?tab=backtests` },
         { key: "evidence", label: "Evidence", href: `${strategyHref(id)}?tab=evidence` },
       ]} />
+      {tab === "paper" && <LivePaper id={id} />}
       {tab === "code" && (
         <div className="grid min-w-0 items-start gap-4 md:grid-cols-[11rem_minmax(0,1fr)]">
           <Card>
@@ -375,7 +381,7 @@ export function StrategiesPage({ id, params, navigate }: {
     <Button variant="link" className="justify-self-start px-0" asChild><a href={strategyHref(id)}>Open strategy</a></Button>
     <FeatureNotice label="Backtests" status="soon" />
   </>
-  if (id !== null) return <StrategyWorkspace key={id} id={id} tab={tab === "evidence" ? tab : "code"} navigate={navigate} />
+  if (id !== null) return <StrategyWorkspace key={id} id={id} tab={tab === "evidence" || tab === "paper" ? tab : "code"} navigate={navigate} />
   const catalog = view === "gates" || view === "backtests" || view === "runs" ? view : "all"
   return <>
     <RouteTabs label="Strategy catalog" active={catalog} navigate={navigate} tabs={[

@@ -193,3 +193,8 @@ test("uses the server's contiguous archive ranges and defaults", async () => {
   assert.deepEqual(await client.archives(), catalog.archives)
   await assert.rejects(createStrategiesClient(async () => Response.json(catalog.archives)).archives(), /invalid backtest archives/)
 })
+
+test("rejects a source string in place of the opened digest", async () => {
+  const client = createStrategiesClient(async () => { throw new Error("unexpected request") })
+  await assert.rejects(client.save(strategyId, newSource, newSource), /saved version/)
+})
