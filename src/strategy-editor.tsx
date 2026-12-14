@@ -39,6 +39,7 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
   const [busy, setBusy] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [graphVersion, setGraphVersion] = useState(0)
+  const [selection, setSelection] = useState<string | null>(null)
   const [signals, setSignals] = useState<BlockGraph | null>(null)
   const [scope, setScope] = useState<number | null>(null)
   const [highlight, setHighlight] = useState<CodeSpan | null>(null)
@@ -63,7 +64,7 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
       setRecovered(draft !== null && draft !== detail.source)
       const initial = draft ?? detail.source
       setSource(initial)
-      refreshDiagram(initial)
+      refreshDiagram(initial, true)
       setScope(null)
       setCursor(null)
       setDetail(detail)
@@ -72,8 +73,9 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
     return () => { closed = true }
   }, [id, retry, blockId])
 
-  function refreshDiagram(next: string) {
+  function refreshDiagram(next: string, resetSelection: boolean) {
     const parsed = parsePython(next)
+    if (resetSelection || (parsed.ok && !parsed.graph.nodes.some(node => node.id === selection))) setSelection(null)
     setGraphVersion(value => value + 1)
     setSignals(parsed.ok ? parsed.graph : null)
     setBlocked(false)
@@ -82,7 +84,7 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
 
   function editSource(next: string, replace = false) {
     const plan = planEdit(next, source, replace)
-    if (plan.refresh) refreshDiagram(next)
+    if (plan.refresh) refreshDiagram(next, replace)
     if (plan.edit) edit(next)
   }
 
@@ -198,7 +200,8 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
         </section>}
         {signals && <section hidden={diagram || mode === "code"} className="h-full min-h-0 min-w-0" aria-label="Blocks">
           <Suspense fallback={<Skeleton className="h-full" />}>
-            <BlockEditor key={graphVersion} focusId={blockVersion === detail.version ? blockId : null} graph={signals} readOnly={readOnly} onChange={next => { if (next !== source) edit(next) }}
+            <BlockEditor key={graphVersion} focusId={blockId ? (blockVersion === detail.version ? blockId : null) : selection} onSelection={setSelection}
+              graph={signals} readOnly={readOnly} onChange={next => { if (next !== source) edit(next) }}
               onHighlight={split && !diagram ? setHighlight : undefined} onOpen={navigate}
               onIssues={issues => setBlocked(issues.length > 0)} />
           </Suspense>
