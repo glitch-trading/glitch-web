@@ -6,6 +6,7 @@ import {
   ArrowLeft, BookOpen, Building2, ChartCandlestick, Container, Database, FileCode,
   Maximize2, Minimize2, Minus, Newspaper, Search, Server, X, type LucideIcon,
 } from "lucide-react"
+import { WalletIcon } from "@phosphor-icons/react"
 import { Command } from "cmdk"
 import { createStrategiesClient, strategyHref, type Strategy } from "@/lib/strategies-api"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -17,7 +18,8 @@ import { Page } from "./page"
 const STORAGE_KEY = "glitch.workspace"
 const DOCK_HEIGHT = 44
 
-const apps: { href: string; label: string; icon: LucideIcon }[] = [
+const apps: { href: string; label: string; icon: LucideIcon | typeof WalletIcon }[] = [
+  { href: "/portfolio", label: "Portfolio", icon: WalletIcon },
   { href: "/strategies", label: "Strategies", icon: FileCode },
   { href: "/data", label: "Data", icon: Database },
   { href: "/markets", label: "Markets", icon: ChartCandlestick },
