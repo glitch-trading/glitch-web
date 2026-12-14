@@ -625,7 +625,10 @@ export function parsePython(source: string): ParseResult {
     const line = index < 0 ? original.length : index + 1
     return { ok: false, line, message: `Line ${line} would be reformatted by the signal blocks.` }
   }
-  return { ok: true, graph: programToGraph(program) }
+  const graph = programToGraph(program)
+  const checked = graphToProgram(graph)
+  if ("errors" in checked) return { ok: false, line: null, message: checked.errors.join(" ") }
+  return { ok: true, graph }
 }
 
 export const COLUMN = 272
