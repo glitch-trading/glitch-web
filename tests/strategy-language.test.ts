@@ -77,3 +77,34 @@ test("scripts need one valid trigger and a target", () => {
   assert.match(strategyProblem('trigger("cron", "90 9 * * *")\ntarget = 1') ?? "", /trigger/)
   assert.match(strategyProblem("import math\n" + header) ?? "", /Imports/)
 })
+
+const withBody = (body: string, head = 'trigger("candle", "1h")') => `${head}\n${body}\ntarget = 0\n`
+
+test("the strategy check mirrors the sandbox allowlists", () => {
+  assert.equal(strategyProblem(withBody("state['n'] = len(state)\nx = state.get('n')\nvalues = deque()\nvalues.append(candle.close)")), undefined)
+  assert.equal(strategyProblem(withBody("class Model:\n    def run(self):\n        return 1\nx = Model().run()\ny = [state.get(k) for k in state.keys()]")), undefined)
+  assert.equal(strategyProblem(withBody("def f(value, scale=1):\n    return value * scale\nx = sorted([1], key=len)\ny = f(1, scale=2)")), undefined)
+  const rejected = [
+    "x = 1\ndel x", "x = pow(2, 3)", "x = format(1)", "x = repr(1)", "x = chr(1)", "x = hash(1)", "x = id(1)",
+    "x = divmod(1, 2)", "x = super()", "x = candle.volume", "x = candle.opening", "x = Exception", "x = print",
+    "state.count = 1", "state.total += 1", "a, state.count = 1, 2", "for state.count in [1]:\n    pass", "x = [1 for state.count in [1]]",
+    "class Model(object):\n    pass", "try:\n    pass\nexcept* ValueError:\n    pass", "match x:\n    case P(a=1):\n        pass",
+    "type Alias = int", "def f[T]():\n    pass", "with x as y:\n    pass", "x = candle._private",
+  ]
+  for (const body of rejected) assert.notEqual(strategyProblem(withBody(body)), undefined, body)
+})
+
+test("the strategy check mirrors the engine declarations", () => {
+  const head = (...risks: string[]) => ['trigger("candle", "1h")', ...risks].join("\n")
+  assert.equal(strategyProblem(withBody("", head('risk("stop_loss", 5)', 'risk("take_profit", 0.5)', 'risk("max_hold", 24)'))), undefined)
+  for (const risks of [
+    ['risk("stop_loss", 500)'], ['risk("stop_loss", 0)'], ['risk("stop_loss", 1.005)'], ['risk("max_hold", 1.5)'], ['risk("max_hold", 24.0)'],
+    ['risk("max_hold", 10001)'], ['risk("unknown", 5)'], ['risk("stop_loss", 5)', 'risk("stop_loss", 6)'], ['risk("stop_loss", limit=5)'],
+    ['risk("stop_loss")'], ['risk("stop_loss", -5)'], ['risk(5, "stop_loss")'],
+  ]) assert.notEqual(strategyProblem(withBody("", head(...risks))), undefined, risks.join("\n"))
+  assert.notEqual(strategyProblem(withBody('x = risk("stop_loss", 5)')), undefined)
+  assert.notEqual(strategyProblem(withBody('value = 1\nrisk("stop_loss", 5)')), undefined)
+  assert.notEqual(strategyProblem(withBody('if x:\n    risk("stop_loss", 5)')), undefined)
+  assert.notEqual(strategyProblem(withBody("x = 1\n" + "#".repeat(65536))), undefined)
+  assert.equal(strategyProblem(withBody("#".repeat(65000))), undefined)
+})
