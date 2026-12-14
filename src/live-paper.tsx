@@ -74,9 +74,11 @@ export function LivePaper({ id }: { id: string }) {
 
 	useEffect(() => {
 		let closed = false
+		let readingEpoch: number | undefined
 		async function refresh(recheck = false) {
-			if (pending.current) return
+			if (pending.current || (!recheck && readingEpoch === operation.current)) return
 			const epoch = ++operation.current
+			readingEpoch = epoch
 			if (recheck) setChecking(true)
 			try {
 				const result = await api.state()
@@ -90,6 +92,7 @@ export function LivePaper({ id }: { id: string }) {
 					setLoadError(error instanceof Error ? error.message : "Could not load the paper runner.")
 				}
 			} finally {
+				if (readingEpoch === epoch) readingEpoch = undefined
 				if (!closed && epoch === operation.current) setChecking(false)
 			}
 		}
