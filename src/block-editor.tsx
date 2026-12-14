@@ -18,7 +18,7 @@ import "./block-builder.css"
 import { Button } from "@/components/ui/button"
 import {
   comparisonNames,
-  COMPARATORS, FIELDS, INDICATORS, MAX_BARS, compileGraph, COLUMN, ROW, output, slots,
+  COMPARATORS, FIELDS, INDICATORS, MAX_BARS, maxBars, compileGraph, COLUMN, ROW, output, slots,
   type CodeSpan, type BlockData, type BlockGraph, type Slot,
 } from "@/lib/strategy-blocks"
 
@@ -342,11 +342,11 @@ function Choice<T extends string>({ id, label, value, options, names, disabled, 
   </Field>
 }
 
-function Count({ id, label, value, min, disabled, onChange }: {
-  id: string; label: string; value: number; min: number; disabled: boolean; onChange: (value: number) => void
+function Count({ id, label, value, min, max = MAX_BARS, disabled, onChange }: {
+  id: string; label: string; value: number; min: number; max?: number; disabled: boolean; onChange: (value: number) => void
 }) {
   return <Field id={id} label={label}>
-    <input id={id} type="number" className={`${CONTROL} tabular-nums`} min={min} max={MAX_BARS} step={1}
+    <input id={id} type="number" className={`${CONTROL} tabular-nums`} min={min} max={max} step={1}
       value={Number.isNaN(value) ? "" : value} disabled={disabled}
       onChange={event => onChange(event.target.value === "" ? NaN : Number(event.target.value))} />
   </Field>
@@ -438,7 +438,7 @@ function Inspector({ node, problem, readOnly, update, remove }: {
         <textarea id={id + "-statement"} value={block.source} readOnly={readOnly} spellCheck={false}
           className={CONTROL + " min-h-36 font-mono text-xs"} onChange={event => update({ ...block, source: event.target.value })} />
       </Field>
-      <p className="text-xs text-(--color-muted)">Use event, history, state, long and short. Statements run in insertion order before the signal is recorded.</p>
+      <p className="text-xs text-(--color-muted)">Read event, history, state, long and short. Set the signals with Long and Short blocks, or assign them inside an if, for or while body. Statements run in insertion order after the signals and before the target is set.</p>
     </>}
     {block.kind === "price" && <>
       <Choice id={`${id}-field`} label="Field" value={block.field} options={FIELDS} disabled={readOnly} onChange={field => update({ ...block, field })} />
@@ -447,7 +447,7 @@ function Inspector({ node, problem, readOnly, update, remove }: {
     {block.kind === "indicator" && <>
       <Choice id={`${id}-fn`} label="Indicator" value={block.fn} options={INDICATORS} names={INDICATOR_NAMES} disabled={readOnly} onChange={fn => update({ ...block, fn })} />
       <Choice id={`${id}-field`} label="Field" value={block.field} options={FIELDS} disabled={readOnly} onChange={field => update({ ...block, field })} />
-      <Count id={`${id}-bars`} label="Earlier events" value={block.bars} min={1} disabled={readOnly} onChange={bars => update({ ...block, bars })} />
+      <Count id={`${id}-bars`} label="Earlier events" value={block.bars} min={1} max={maxBars(block.fn)} disabled={readOnly} onChange={bars => update({ ...block, bars })} />
     </>}
     {block.kind === "number" && <Field id={`${id}-value`} label="Value">
       <input id={`${id}-value`} className={`${CONTROL} tabular-nums`} value={block.value} inputMode="decimal" disabled={readOnly}

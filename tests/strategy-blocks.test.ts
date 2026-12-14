@@ -1,11 +1,12 @@
-import { eventKinds, makeTrigger } from "../src/lib/strategy-trigger.ts"
+import { eventKinds, makeTrigger, readTrigger, triggerProblem } from "../src/lib/strategy-trigger.ts"
 import { advancedNodes, statementDependencies } from "../src/lib/advanced-nodes.ts"
 import { tradingCards } from "../src/lib/trading-card.ts"
 import { execFileSync } from "node:child_process"
 import { allTemplates } from "../src/lib/strategy-templates.ts"
+import { strategyProblem } from "../src/lib/strategy-context.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyTradingRule, type TradingRule, compileGraph, parsePython, STARTER_SOURCE, type BlockData, type BlockEdge, type BlockGraph, type Slot } from "../src/lib/strategy-blocks.ts"
+import { applyTradingRule, type TradingRule, compileGraph, MAX_BARS, parsePython, STARTER_SOURCE, type BlockData, type BlockEdge, type BlockGraph, type Slot } from "../src/lib/strategy-blocks.ts"
 
 function graph(nodes: Record<string, BlockData>, edges: [string, string, Slot][]): BlockGraph {
   nodes = { ...nodes, requiredSource: { kind: "source", assets: "", venues: "" }, requiredAction: { kind: "action", mode: "both" }, requiredTrigger: makeTrigger("candle") }
@@ -168,7 +169,11 @@ test("all templates and generated rules execute directly with one signed signal 
     filter: { kind: "python", source: "if price > 2:\n    long = False" },
   }, [])
   const sources = [...Object.values(allTemplates), compiled(both), compiled({ ...both, nodes: [...both.nodes, ...mixed.nodes.filter(node => node.data.kind === "python")] })]
-  for (const source of sources) assert.equal(compiled(parsed(source)), source)
+  for (const source of sources) {
+    assert.equal(compiled(parsed(source)), source)
+    assert.equal(strategyProblem(source), undefined, source)
+    assert.ok(warmupOf(source) <= MAX_BARS)
+  }
   const results = execFileSync("python3", ["-I", "-c", `
 import json, sys
 from array import array
@@ -276,6 +281,7 @@ test("rolling indicators use prior candles and execute in generated Python", () 
       compare: { kind: "compare", op: ">" }, long: { kind: "signal", side: "long" },
     }, [["measure", "compare", "a"], ["threshold", "compare", "b"], ["compare", "long", "trigger"]]))
     assert.equal(compiled(parsed(source)), source)
+    assert.equal(strategyProblem(source), undefined, source)
     return source
   })
   const result = execFileSync("python3", ["-I", "-c", `
@@ -323,6 +329,7 @@ test("risk blocks declare engine limits, round trip and reject invalid limits", 
     }, [])
     const source = compiled(input)
     assert.equal(compiled(parsed(source)), source)
+    assert.equal(strategyProblem(source), undefined, source)
     assert.equal(statementDependencies(input).filter(edge => edge.label === "limit").length, risks.length)
     return source
   })
@@ -384,4 +391,52 @@ test("each required trigger round trips with its own settings and warmup", () =>
     const result = compileGraph(input)
     assert.ok(!result.ok && result.nodeErrors.has(node.id))
   }
+})
+
+function warmupOf(source: string) {
+  const match = /^trigger\("[a-z]+", "[^"]+"(?:, (\d+))?\)$/m.exec(source)
+  assert.ok(match, source)
+  return Number(match[1] ?? 0)
+}
+
+test("emitted trigger warmup never exceeds the engine bound for any indicator window", () => {
+  for (const fn of ["highest", "lowest", "mean", "change", "rsi", "wma", "deviation"] as const) {
+    const bars = fn === "rsi" ? MAX_BARS - 1 : MAX_BARS
+    const input = graph({
+      long: { kind: "signal", side: "long" }, c: { kind: "compare", op: ">" },
+      x: { kind: "indicator", fn, field: "close", bars }, y: close,
+    }, [["c", "long", "trigger"], ["x", "c", "a"], ["y", "c", "b"]])
+    const source = compiled(input)
+    assert.equal(warmupOf(source), MAX_BARS)
+    assert.equal(compiled(parsed(source)), source)
+    rejected({ ...input, nodes: input.nodes.map(node => node.id === "x" ? { ...node, data: { kind: "indicator", fn, field: "close", bars: bars + 1 } } : node) },
+      new RegExp(`from 1 to ${bars}\\b`))
+  }
+  const ago = graph({
+    long: { kind: "signal", side: "long" }, c: { kind: "compare", op: ">" }, x: { kind: "price", field: "open", ago: MAX_BARS }, y: close,
+  }, [["c", "long", "trigger"], ["x", "c", "a"], ["y", "c", "b"]])
+  assert.equal(warmupOf(compiled(ago)), MAX_BARS)
+  const window = `rsi(bar.close for bar in candles[i - ${MAX_BARS + 1}:i])`
+  assert.equal(parsePython(compiled(ago).replace("candles[i - 10000].open", window)).ok, false)
+})
+
+test("Python nodes cannot assign the signal lines that reopen as signal blocks", () => {
+  for (const source of ["long = True", 'long = state.get("armed", False)', "short = candle.close < candle.open"]) {
+    rejected(graph({ python: { kind: "python", source } }, []), /Long and Short blocks/)
+  }
+  const nested = graph({ python: { kind: "python", source: 'if state.get("armed"):\n    long = False' } }, [])
+  assert.equal(compiled(parsed(compiled(nested))), compiled(nested))
+  const signals = graph({
+    long: { kind: "signal", side: "long" }, c: { kind: "compare", op: ">" }, x: close, y: close, python: { kind: "python", source: "short = True" },
+  }, [["c", "long", "trigger"], ["x", "c", "a"], ["y", "c", "b"]])
+  rejected(signals, /Long and Short blocks/)
+})
+
+test("cron settings accept only single-spaced fields from the engine charset", () => {
+  const cron = (value: string) => triggerProblem({ kind: "trigger", event: "cron", value })
+  assert.equal(cron("0 9 * * 1-5"), null)
+  for (const value of ["0\t9 * * 1-5", "0 9 * * 1-5\n", "0 9\n* * 1-5", " 0 9 * * 1-5", "0 9 * * 1-5 ", "0  9 * * 1-5", "0 9 * * 1-5\u00a0", "0 9 * * MON"]) {
+    assert.notEqual(cron(value), null, JSON.stringify(value))
+  }
+  assert.equal(readTrigger('trigger("cron", "0 9\t* * 1-5")'), null)
 })

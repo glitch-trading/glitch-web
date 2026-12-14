@@ -133,6 +133,7 @@ export function dataProblem(data: BlockData): string | null {
     case "action": return modes.includes(data.mode) ? null : "Choose a listed target direction."
     case "python":
       if (/^\s*(trigger|risk)\s*\(/m.test(data.source)) return "Use the required Trigger or a Risk control."
+      if (/^(?:long|short) = /m.test(data.source)) return "Set long and short with Long and Short blocks, or assign them inside an if, for or while body."
       return contextProblems(data.source)[0]?.message ?? (statement(data.source) ? null : "Enter one Python statement, including its indented body.")
     case "price":
       if (!FIELDS.includes(data.field)) return `unknown field ${String(data.field)}; use ${FIELDS.join(", ")}`
@@ -140,7 +141,7 @@ export function dataProblem(data: BlockData): string | null {
     case "indicator":
       if (!INDICATORS.includes(data.fn)) return `unknown indicator ${String(data.fn)}; use ${INDICATORS.join(", ")}`
       if (!FIELDS.includes(data.field)) return `unknown field ${String(data.field)}; use ${FIELDS.join(", ")}`
-      return bounded(data.bars, 1) ? null : `bars must be a whole number from 1 to ${MAX_BARS}`
+      return bounded(data.bars, 1, maxBars(data.fn)) ? null : `bars must be a whole number from 1 to ${maxBars(data.fn)}`
     case "number": return NUMBER.test(data.value) ? null : "number must be a plain decimal such as 0.02 or -1"
     case "compare": return COMPARATORS.includes(data.op) ? null : `unknown comparison; use ${COMPARATORS.join(" ")}`
     case "all":
@@ -152,8 +153,12 @@ export function dataProblem(data: BlockData): string | null {
   }
 }
 
-function bounded(value: number, min: number) {
-  return Number.isSafeInteger(value) && value >= min && value <= MAX_BARS
+export function maxBars(fn: Indicator) {
+  return fn === "rsi" ? MAX_BARS - 1 : MAX_BARS
+}
+
+function bounded(value: number, min: number, max = MAX_BARS) {
+  return Number.isSafeInteger(value) && value >= min && value <= max
 }
 
 function unreachable(value: never): never {
@@ -482,11 +487,11 @@ function parseCondition(text: string): Condition | null {
     expect("]"); expect(".")
     return { field: field(), ago }
   }
-  function window(extra = 0): { field: Field; bars: number } {
+  function window(): { field: Field; bars: number } {
     expect("("); expect("bar"); expect(".")
     const name = field()
     expect("for"); expect("bar"); expect("in"); expect("candles"); expect("["); expect("i"); expect("-")
-    const bars = int(1, MAX_BARS + extra)
+    const bars = int(1)
     expect(":"); expect("i"); expect("]"); expect(")")
     return { field: name, bars }
   }
@@ -499,7 +504,7 @@ function parseCondition(text: string): Condition | null {
     }
     if (head === "rsi" || head === "deviation" || head === "wma") {
       at += 1
-      const { bars, field } = window(head === "rsi" ? 1 : 0)
+      const { bars, field } = window()
       if (head === "rsi" && bars < 2) throw new ParseFailure("RSI needs at least two prices")
       return { kind: "indicator", fn: head, field, bars: bars - (head === "rsi" ? 1 : 0) }
     }

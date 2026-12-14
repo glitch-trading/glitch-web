@@ -42,9 +42,9 @@ function cronField(text: string, low: number, high: number) {
 export function triggerProblem({ event, value }: Trigger): string | null {
   if (!eventKinds.includes(event)) return "Choose a listed trigger."
   if (event === "cron") {
-    const fields = value.trim().split(/\s+/)
+    const fields = value.split(" ")
     const limits = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]]
-    return value.length <= 128 && fields.length === 5 && limits.every(([lo, hi], i) => cronField(fields[i], lo, hi))
+    return value.length <= 128 && /^[a-z0-9 *,/\-]+$/.test(value) && fields.length === 5 && limits.every(([lo, hi], i) => cronField(fields[i], lo, hi))
       ? null : "Enter a valid five-field UTC cron schedule."
   }
   if (event === "interval") return /^[1-9]\d{0,7}$/.test(value) && Number(value) <= 86400000
