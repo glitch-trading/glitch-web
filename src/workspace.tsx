@@ -140,7 +140,7 @@ function Desktop() {
         {visible.map(win => <WindowFrame key={win.id} win={win} title={titles[win.id] ?? apps.find(app => app.href === ws.appOf(ws.href(win)))?.label ?? "glitch"}
           focused={win.id === state.focused} narrow={narrow} setState={setState}>
           <LoadBoundary location={ws.href(win)}>
-            <WindowPage id={win.id} location={ws.href(win)} setState={setState} setTitle={setTitle} />
+            <WindowPage id={win.id} focused={win.id === state.focused} location={ws.href(win)} setState={setState} setTitle={setTitle} />
           </LoadBoundary>
         </WindowFrame>)}
       </main>
@@ -256,8 +256,8 @@ function Palette({ open, setOpen, state, titles, focus, openLocation }: {
 
 type SetState = (change: (state: ws.Workspace) => ws.Workspace) => void
 
-function WindowPage({ id, location, setState, setTitle }: {
-  id: number; location: string; setState: SetState; setTitle: (id: number, title: string) => void
+function WindowPage({ id, focused, location, setState, setTitle }: {
+  id: number; focused: boolean; location: string; setState: SetState; setTitle: (id: number, title: string) => void
 }) {
   const navigate = useCallback((href: string) => setState(state => ws.follow(state, id, href, desktopSize())), [id, setState])
   const onTitle = useCallback((title: string) => setTitle(id, title), [id, setTitle])
@@ -272,7 +272,7 @@ function WindowPage({ id, location, setState, setTitle }: {
   }, [status, feature, label, onTitle])
   if (!feature) return <p role="status" className="p-4 text-sm">Page not found. Open an app from the dock.</p>
   if (status !== "ready") return <div className="p-4"><FeatureNotice label={label} status={status} /></div>
-  return <Page location={location} navigate={navigate} onTitle={onTitle} />
+  return <Page focused={focused} location={location} navigate={navigate} onTitle={onTitle} />
 }
 
 function WindowFrame({ win, title, focused, narrow, setState, children }: {

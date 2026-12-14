@@ -68,8 +68,8 @@ function WindowTabs({ label, active, tabs, navigate }: {
   </nav>
 }
 
-export function Page({ location, navigate, onTitle }: {
-  location: string; navigate: (href: string) => void; onTitle: (title: string) => void
+export function Page({ focused, location, navigate, onTitle }: {
+  focused: boolean; location: string; navigate: (href: string) => void; onTitle: (title: string) => void
 }) {
   const [path, search] = location.split("?")
   const params = new URLSearchParams(search)
@@ -174,7 +174,7 @@ export function Page({ location, navigate, onTitle }: {
           <section className="grid min-w-0 gap-4 p-3 sm:p-4">
             {path.startsWith("/data/") ? <WindowTabs label="Data" active={dataTab} navigate={navigate} tabs={dataPages.map(([key, label]) => [key, label, `/data/${key}`])} />
               : services && <WindowTabs label="Services" active={services.tab} navigate={navigate} tabs={servicePages} />}
-            {portfolio ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><PortfolioPage params={params} navigate={navigate} /></Suspense>
+            {portfolio ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><PortfolioPage focused={focused} params={params} navigate={navigate} /></Suspense>
               : services?.tab === "containers" ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><SystemPage key={path} route={services.container} navigate={navigate} /></Suspense>
               : services ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><ServicesPage navigate={navigate} /></Suspense>
               : study ? <Suspense fallback={<Skeleton className="h-64 w-full" />}><StudyPage key={study} id={study} params={params} navigate={navigate} /></Suspense>
