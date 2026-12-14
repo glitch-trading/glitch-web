@@ -454,3 +454,17 @@ test("rejects a scalar projection that would strip spaces inside custom Python",
   assert.ok(edited.ok)
   assert.equal(edited.source, source + "size = 2\n")
 })
+
+test("code with a rejected custom statement stays outside the signal graph", () => {
+  const source = STARTER_SOURCE.replace(/^target = /m, "score = state.secret\ntarget = ")
+  const result = parsePython(source)
+  assert.equal(result.ok, false)
+  if (!result.ok) assert.match(result.message, /public data fields/)
+
+  const logic = pythonToBlocks(source)
+  assert.ok(logic.ok)
+  assert.equal(blocksToPython(logic), source)
+
+  const corrected = source.replace("state.secret", 'state["score"]')
+  assert.equal(compiled(parsed(corrected)), corrected)
+})
