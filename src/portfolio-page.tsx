@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
-import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts"
+import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, XAxis, YAxis } from "recharts"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { ChartContainer } from "@/components/ui/chart"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -14,6 +14,7 @@ const chart = {
 	gross: { label: "Gross", color: "var(--chart-2)" },
 	net: { label: "Net", color: "var(--chart-3)" },
 }
+const exposureSeries = ["gross", "net"] as const
 
 function amount(value: number | null, unit: string) {
 	return value === null ? "Unavailable" : `${value} ${unit}`
@@ -23,29 +24,29 @@ function Exposure({ data }: { data: PortfolioSnapshot }) {
 	const totals = [{ instrument: "Portfolio", gross: data.totals.gross, net: data.totals.net }]
 	return <section aria-label="Portfolio exposure" className="grid gap-5 lg:grid-cols-2">
 		{[
-			{ title: "Allocation by instrument", rows: data.allocation, net: false },
-			{ title: "Gross versus net exposure", rows: totals, net: true },
-		].map(({ title, rows, net }) => <div key={title} className="min-w-0 border-t pt-3">
+			{ title: "Allocation by instrument", rows: data.allocation },
+			{ title: "Gross versus net exposure", rows: totals },
+		].map(({ title, rows }) => <div key={title} className="min-w-0 border-t pt-3">
 			<h2 className="font-medium">{title}</h2>
-			{rows.some(row => row.gross !== null || (net && row.net !== null)) &&
+			{rows.some(row => exposureSeries.some(series => row[series] !== null)) &&
 				<ChartContainer config={chart} className="h-40 w-full" aria-hidden="true">
 					<BarChart data={rows} accessibilityLayer={false}>
 						<CartesianGrid vertical={false} />
-						<XAxis dataKey="instrument" hide={!net} />
-						<YAxis />
+						<XAxis dataKey="instrument" />
+						<YAxis domain={[(min: number) => Math.min(min, 0), (max: number) => Math.max(max, 0)]} />
 						<ReferenceLine y={0} stroke="var(--border)" />
-						<Bar dataKey="gross" fill="var(--color-gross)" isAnimationActive={false} />
-						{net && <Bar dataKey="net" fill="var(--color-net)" isAnimationActive={false} />}
+						<Legend />
+						{exposureSeries.map(series => <Bar key={series} dataKey={series} name={chart[series].label}
+							fill={`var(--color-${series})`} isAnimationActive={false} />)}
 					</BarChart>
 				</ChartContainer>}
 			<Table>
 				<TableCaption>{title} in {data.currency}</TableCaption>
-				<TableHeader><TableRow><TableHead scope="col">Scope</TableHead><TableHead scope="col">Gross</TableHead>
-					{net && <TableHead scope="col">Net</TableHead>}</TableRow></TableHeader>
+				<TableHeader><TableRow><TableHead scope="col">Scope</TableHead>
+					{exposureSeries.map(series => <TableHead key={series} scope="col">{chart[series].label}</TableHead>)}</TableRow></TableHeader>
 				<TableBody>{rows.map(row => <TableRow key={row.instrument}>
 					<th scope="row" className="p-2 text-left font-normal">{row.instrument}</th>
-					<TableCell>{amount(row.gross, data.currency)}</TableCell>
-					{net && <TableCell>{amount(row.net, data.currency)}</TableCell>}
+					{exposureSeries.map(series => <TableCell key={series}>{amount(row[series], data.currency)}</TableCell>)}
 				</TableRow>)}</TableBody>
 			</Table>
 		</div>)}

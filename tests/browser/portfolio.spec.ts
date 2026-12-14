@@ -1,3 +1,4 @@
+import assert from "node:assert/strict"
 import { resolve, sep } from "node:path"
 import { expect, test } from "@playwright/test"
 import type { PortfolioSnapshot } from "../../src/lib/portfolio"
@@ -24,8 +25,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 			if (request.method() !== "GET") mutations.push(request.method())
 			if (url.pathname !== "/api/v1/portfolio") return route.fulfill({ status: 404 })
 			if (typeof state === "number") return route.fulfill({ status: state })
-			const totals = url.searchParams.get("account") === "paper-b" ? { ...state.totals, gross: 200, net: -200 } : state.totals
-			return route.fulfill({ json: { ...state, totals } })
+			if (url.searchParams.get("account") !== "paper-b") return route.fulfill({ json: state })
+			const totals = { ...state.totals, gross: 200, net: -200 }
+			const allocation = state.allocation.map(row => row.instrument === "ALPHA" ? { ...row, gross: 200, net: -200 } : row)
+			return route.fulfill({ json: { ...state, totals, allocation } })
 		})
 		await page.goto(`${base}/portfolio`)
 		await expect(page.getByText("No halt reported")).toBeVisible()
@@ -36,6 +39,19 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await expect(page.getByText(/Unbalanced/)).toBeVisible()
 		await expect(page.getByText("FX unavailable for BETA.")).toBeVisible()
 		await page.getByRole("combobox", { name: "Account", exact: true }).selectOption("paper-b")
+		const allocation = page.getByRole("table", { name: /Allocation by instrument/ })
+		await allocation.getByRole("rowheader", { name: "BETA" }).scrollIntoViewIfNeeded()
+		await page.screenshot({ path: test.info().outputPath("filtered-exposure.png") })
+		await expect(allocation.getByRole("row", { name: "ALPHA 200 USD -200 USD" })).toBeVisible()
+		await expect(allocation.getByRole("row", { name: "BETA Unavailable Unavailable" })).toBeVisible()
+		const allocationChart = page.locator("[data-chart]").first()
+		await expect(allocationChart.locator("svg text").filter({ hasText: /^ALPHA$/ })).toBeVisible()
+		const netBars = allocationChart.locator('.recharts-bar path[fill="var(--color-net)"]')
+		await expect(netBars).toHaveCount(1)
+		const zeroLine = await allocationChart.locator(".recharts-reference-line-line").boundingBox()
+		const netBar = await netBars.boundingBox()
+		assert.ok(zeroLine && netBar)
+		expect(netBar.y + netBar.height).toBeGreaterThan(zeroLine.y)
 		await expect(page.getByRole("table", { name: /Gross versus net exposure/ }).getByText("-200 USD", { exact: true })).toBeVisible()
 		await expect(page.getByRole("definition").filter({ hasText: /^-200 USD$/ })).toBeVisible()
 		const link = page.getByRole("link", { name: "BETA · Paper venue B" })
