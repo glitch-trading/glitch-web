@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Skeleton } from "@/components/ui/skeleton"
 import { createStrategiesClient, strategyHref, type StrategyDetail } from "@/lib/strategies-api"
 import { parsePython, type BlockGraph, type CodeSpan } from "@/lib/strategy-blocks"
-import { planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
+import { discardMatchingDraft, previousDrafts, saveStrategyDraft, planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
 import { allTemplates } from "@/lib/strategy-templates"
 
 const LogicEditor = lazy(() => import("./logic-editor").then(module => ({ default: module.LogicEditor })))
@@ -31,6 +31,7 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
 }) {
   const [detail, setDetail] = useState<StrategyDetail | null>(null)
   const [source, setSource] = useState("")
+  const [olderDrafts, setOlderDrafts] = useState<ReturnType<typeof previousDrafts>>([])
   const [recovered, setRecovered] = useState(false)
   const [draftUnavailable, setDraftUnavailable] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -57,8 +58,12 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
     api.detail(id).then(detail => {
       if (closed) return
       let draft: string | null = null
+      setOlderDrafts([])
       if (!detail.read_only && !blockId) {
-        try { draft = readStrategyDraft(window.localStorage, id, detail.version) }
+        try {
+          draft = readStrategyDraft(window.localStorage, id, detail.version)
+          setOlderDrafts(previousDrafts(window.localStorage, detail))
+        }
         catch { setDraftUnavailable(true) }
       }
       setRecovered(draft !== null && draft !== detail.source)
@@ -130,9 +135,8 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
     setBusy(true)
     setError(null)
     setNotice("")
-    api.save(id, source).then(updated => {
-      try { writeStrategyDraft(window.localStorage, id, detail.version, detail.source, detail.source) }
-      catch { setDraftUnavailable(true) }
+    saveStrategyDraft(api, detail, source, () => window.localStorage).then(({ updated, draftUnavailable }) => {
+      setDraftUnavailable(draftUnavailable)
       setRecovered(false)
       setDetail(updated)
       setSource(updated.source)
@@ -182,6 +186,18 @@ export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
     {blockId && (blockVersion !== detail.version || !signals?.nodes.some(node => node.id === blockId)) &&
       <p role="status" className="border-b px-3 py-2 text-sm">This block is unavailable in the saved strategy.</p>}
     {contextError && !detail.read_only && <p role="alert" className="border-b px-3 py-2 text-xs text-danger-text">{contextError}</p>}
+    {olderDrafts.map(draft => <details key={draft.version} className="border-b px-3 py-2 text-sm">
+      <summary>View local draft from {draft.version.slice(0, 12)}</summary>
+      <textarea readOnly aria-label="Earlier draft" className="w-full font-mono" value={draft.source} />
+      <Button size="sm" variant="outline" onClick={() => {
+        try {
+          discardMatchingDraft(window.localStorage, id, draft.version, draft.source)
+          setOlderDrafts(previousDrafts(window.localStorage, detail))
+        } catch {
+          setError("Could not discard the draft. Check browser storage and try again.")
+        }
+      }}>Discard earlier draft</Button>
+    </details>)}
     {(error || recovered || (draftUnavailable && dirty)) && <div className="grid shrink-0 gap-2 border-b p-2">
       {error && <Alert variant="destructive" role="alert"><AlertTitle>Strategy request failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {recovered && <Alert role="status"><AlertTitle>Local draft recovered</AlertTitle>
