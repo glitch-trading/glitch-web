@@ -85,12 +85,16 @@ function declaresName(node: SyntaxNode) {
   return parent?.name === "ParamList" && node.prevSibling?.name !== "AssignOp"
 }
 
-export function contextProblems(source: string) {
+export function contextProblems(source: string, allowDirectives = true) {
   const problems: { from: number; to: number; message: string }[] = []
   const tree = pythonLanguage.parser.parse(source)
   const attributes = new Set([...strategyMembers, ...classMethods(source, tree.topNode)])
   tree.iterate({
     enter({ name, from, to, node }) {
+      if (!allowDirectives && name === "CallExpression" && node.firstChild?.name === "VariableName"
+        && ["trigger", "risk"].includes(source.slice(node.firstChild.from, node.firstChild.to))) {
+        problems.push({ from, to, message: "Use the required Trigger or a Risk control." })
+      }
       if (name === "ImportStatement") {
         problems.push({ from, to, message: "Imports are disabled. Use array, Decimal, deque, math and Glitch inputs directly." })
         return false

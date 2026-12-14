@@ -28,6 +28,7 @@ export interface LogicBlock extends Span {
   annotation: string
 }
 
+type SyntaxProblem = { ok: false; line: number; message: string }
 export type PythonProgram = { ok: true; source: string; blocks: LogicBlock[] } | { ok: false; message: string }
 
 function children(node: SyntaxNode) {
@@ -222,7 +223,7 @@ function checkSuite(source: string, blocks: LogicBlock[], inFunction = false, in
   }
 }
 
-export function pythonToBlocks(source: string): PythonProgram {
+export function pythonToBlocks(source: string): Program | SyntaxProblem {
   const tree = pythonLanguage.parser.parse(source)
   let error: number | undefined
   tree.iterate({ enter(node) {
@@ -231,7 +232,10 @@ export function pythonToBlocks(source: string): PythonProgram {
   } })
   const blocks = error === undefined ? children(tree.topNode).map(node => readBlock(source, node)) : []
   error ??= checkSuite(source, blocks, false, false, "")
-  if (error !== undefined) return { ok: false, message: `Check the Python syntax near line ${source.slice(0, error).split("\n").length}.` }
+  if (error !== undefined) {
+    const line = source.slice(0, error).split("\n").length
+    return { ok: false, line, message: `Check the Python syntax near line ${line}.` }
+  }
   return { ok: true, source, blocks }
 }
 
