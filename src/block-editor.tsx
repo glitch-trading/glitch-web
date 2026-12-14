@@ -127,8 +127,9 @@ function toGraph(nodes: FlowNode[], edges: Edge[]): BlockGraph {
   }
 }
 
-export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHighlight, focusId }: {
+export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHighlight, focusId, onSelection }: {
   focusId?: string | null
+  onSelection?: (key: string | null) => void
   onOpen: (offset: number) => void
   onHighlight?: (range: CodeSpan | null) => void
   graph: BlockGraph; readOnly: boolean; onChange: (source: string) => void; onIssues: (issues: string[]) => void
@@ -139,7 +140,6 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
   }, [graph, focusId])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initial.edges)
-  const [selected, setSelected] = useState<string | null>(() => initial.nodes.find(node => node.selected)?.id ?? null)
   const [palette, setPalette] = useState(false)
   const next = useRef(Math.max(0, ...graph.nodes.map(node => Number(node.id.replace(/^n/, "")) || 0)) + 1)
   const report = useRef({ onChange, onIssues })
@@ -171,6 +171,11 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
   useEffect(() => () => report.current.onIssues([]), [])
 
   const byId = new Map(nodes.map(node => [node.id, node]))
+  const active = nodes.find(node => node.selected)
+  const block = active?.data.block
+  const selection = block?.kind === "risk" ? block.control
+    : block?.kind === "source" || block?.kind === "trigger" || block?.kind === "action" ? block.kind : null
+  useEffect(() => { onSelection?.(selection) }, [onSelection, selection])
   function connectionSlot(connection: Connection | Edge) {
     const source = byId.get(connection.source), target = byId.get(connection.target)
     if (!source || !target || source.id === target.id) return undefined
@@ -195,29 +200,25 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
       id, type: "block", ariaLabel: nodeLabel(id, data), data: { block: data }, selected: true,
       position,
     }])
-    setSelected(id)
     requestAnimationFrame(() => void flow.current?.fitView({ padding: 0.075 }))
   }
   function remove(id: string) {
     if (byId.get(id)?.deletable === false) return
     setNodes(current => current.filter(node => node.id !== id))
     setEdges(current => current.filter(edge => edge.source !== id && edge.target !== id))
-    setSelected(null)
   }
   function update(block: BlockData) {
-    setNodes(current => current.map(node => node.id === selected ? { ...node, ariaLabel: nodeLabel(node.id, block), data: { block } } : node))
+    setNodes(current => current.map(node => node.id === active?.id ? { ...node, ariaLabel: nodeLabel(node.id, block), data: { block } } : node))
   }
   function focusRequired(kind: "source" | "trigger" | "action") {
     setPalette(false)
     const node = nodes.find(item => item.data.block.kind === kind)
     if (!node) return
     setNodes(current => current.map(item => ({ ...item, selected: item.id === node.id })))
-    setSelected(node.id)
     void flow.current?.fitView({ padding: 0.075, duration: 180 })
   }
-  const active = selected ? byId.get(selected) : undefined
   const [hover, setHover] = useState<string | null>(null)
-  const range = compiled.ok ? compiled.ranges.get(hover ?? selected ?? "") : undefined
+  const range = compiled.ok ? compiled.ranges.get(hover ?? active?.id ?? "") : undefined
   const from = range?.from
   const to = range?.to
   useEffect(() => {
@@ -255,7 +256,6 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
             }
           }}
           zoomOnDoubleClick={false}
-          onSelectionChange={({ nodes: picked }) => setSelected(picked[0]?.id ?? null)}
           nodesDraggable={!readOnly} nodesConnectable={!readOnly} edgesReconnectable={false}
           deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]} proOptions={{ hideAttribution: true }}>
           <Background color="var(--color-grid)" variant={BackgroundVariant.Lines} gap={40} />
