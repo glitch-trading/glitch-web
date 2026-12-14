@@ -9,6 +9,8 @@ const dist = resolve("dist")
 for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
 	test(`paper runner session lifecycle at ${viewport.width}px`, async ({ page }) => {
 		const fixture = createPaperRunner()
+		let changeVersionOnStart = true
+		let failNextPreview = false
 		await page.setViewportSize(viewport)
 		await page.route(`${base}/**`, async route => {
 			const path = new URL(route.request().url()).pathname
@@ -27,6 +29,14 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 				json: { ...strategy, versions: [version], source: FLAT_SOURCE },
 			})
 			if (!path.startsWith(prefix)) return route.fulfill({ status: 404 })
+			if (path === prefix + "/preview" && failNextPreview) {
+				failNextPreview = false
+				return route.fulfill({ status: 503, json: {} })
+			}
+			if (path === prefix + "/start" && changeVersionOnStart) {
+				changeVersionOnStart = false
+				fixture.saveVersion()
+			}
 			const response = await fixture.request(request.method(), request.postDataJSON() ?? undefined, path.slice(prefix.length))
 			return route.fulfill({ status: response.status, json: await response.json() })
 		})
@@ -40,10 +50,20 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await expect(page.getByText("Indicative estimate")).toBeVisible()
 		await page.screenshot({ path: test.info().outputPath("ready.png") })
 		const start = page.getByRole("button", { name: "Start paper session" })
-		fixture.saveVersion()
+		const rejected = page.waitForResponse(response => response.url().endsWith("/paper/start") && response.status() === 409)
 		await start.click()
-		await expect(page.getByText(/Preview refreshed.*saved strategy version/)).toBeVisible()
+		await rejected
+		await expect(page.getByRole("alert").filter({ hasText: "Start was rejected. Review the refreshed preview" })).toBeVisible()
+		await expect(page.getByRole("status").filter({ hasText: /Preview refreshed.*saved strategy version/ })).toBeVisible()
 		await expect(page.getByText("No active paper session.")).toBeVisible()
+		await page.screenshot({ path: test.info().outputPath("rejected.png") })
+		changeVersionOnStart = true
+		failNextPreview = true
+		await start.click()
+		await expect(page.getByRole("alert").filter({ hasText: "Start was rejected and the preview could not refresh." })).toBeVisible()
+		await expect(start).toHaveCount(0)
+		await expect(page.getByText("No active paper session.")).toBeVisible()
+		await page.getByRole("button", { name: "Preview saved plan" }).click()
 		await start.click()
 		await expect(page.getByText("Paper session started.")).toBeVisible()
 		const running = page.getByText(/^Running version/).locator("code")

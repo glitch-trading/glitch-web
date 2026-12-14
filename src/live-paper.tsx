@@ -178,8 +178,14 @@ export function LivePaper({ id }: { id: string }) {
 			if (receipt.version !== quote.version) throw new Error("The start receipt returned a different strategy version.")
 		} catch (error) {
 			if (error instanceof PaperRequestError && [400, 409, 410, 422].includes(error.status)) {
-				setNotice("Start was rejected. Refreshing preview.")
-				await refreshPreview(quote)
+				try {
+					await refreshPreview(quote)
+				} catch (refreshError) {
+					throw new Error("Start was rejected and the preview could not refresh. Preview the saved plan to try again.", {
+						cause: refreshError,
+					})
+				}
+				setError("Start was rejected. Review the refreshed preview before starting.")
 				return
 			}
 			setState(null)
