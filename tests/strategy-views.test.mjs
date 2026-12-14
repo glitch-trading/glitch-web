@@ -49,3 +49,36 @@ test("backtests stay disabled on the catalog and direct links while recorded run
     await vite.close()
   }
 })
+
+test("the block inspector offers only compatible connection choices", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" })
+  try {
+    const { BlockInputs } = await vite.ssrLoadModule("/src/block-editor.tsx")
+    const nodes = [
+      { id: "group", data: { kind: "all" } },
+      { id: "rule", data: { kind: "compare", op: ">" } },
+      { id: "other", data: { kind: "not" } },
+      { id: "value", data: { kind: "number", value: "12" } },
+    ]
+    const graph = { nodes, edges: [{ id: "e1", source: "rule", target: "group", targetHandle: "inputs" }] }
+    function render(target, readOnly = false) {
+      return renderToStaticMarkup(createElement(BlockInputs, { graph, target, readOnly, connect() {}, disconnect() {} }))
+    }
+
+    const multiple = render("group")
+    assert.match(multiple, /<label[^>]*>Edit inputs<\/label>/)
+    assert.match(multiple, /<option value="rule">Disconnect /)
+    assert.match(multiple, /<option value="other">Connect /)
+    assert.doesNotMatch(multiple, /<option value="(?:group|value)">/)
+    assert.equal((render("rule").match(/<option value="value">/g) ?? []).length, 2)
+    assert.match(render("group", true), /<select[^>]* disabled/)
+
+    graph.nodes = [nodes[0], nodes[3]]
+    graph.edges = []
+    const unavailable = render("group")
+    assert.match(unavailable, /<select[^>]*disabled[^>]*aria-describedby="block-group-connection-inputs-hint"/)
+    assert.match(unavailable, /id="block-group-connection-inputs-hint"[^>]*>Add a condition block/)
+  } finally {
+    await vite.close()
+  }
+})

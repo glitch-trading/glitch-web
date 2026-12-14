@@ -18,7 +18,7 @@ import "./block-builder.css"
 import { Button } from "@/components/ui/button"
 import {
   comparisonNames,
-  COMPARATORS, FIELDS, INDICATORS, MAX_BARS, maxBars, compileGraph, COLUMN, ROW, output, slots,
+  COMPARATORS, FIELDS, INDICATORS, MAX_BARS, maxBars, label, compileGraph, COLUMN, ROW, output, slots,
   type CodeSpan, type BlockData, type BlockGraph, type Slot,
 } from "@/lib/strategy-blocks"
 
@@ -103,10 +103,14 @@ function dependency(edge: Edge): Edge {
 
 const nodeTypes = { block: BlockView }
 
+function nodeLabel(id: string, data: BlockData) {
+  return `${label(data)} (${id})`
+}
+
 function toFlow(graph: BlockGraph): { nodes: FlowNode[]; edges: Edge[] } {
   return {
-    nodes: graph.nodes.map(({ id, position, data }) => ({ id, position, type: "block", deletable: !["source", "trigger", "action"].includes(data.kind), data: { block: data } })),
-    edges: graph.edges.map(({ id, source, target, targetHandle }) => ({ id, source, target, targetHandle })),
+    nodes: graph.nodes.map(({ id, position, data }) => ({ id, position, type: "block", ariaLabel: nodeLabel(id, data), deletable: !["source", "trigger", "action"].includes(data.kind), data: { block: data } })),
+    edges: graph.edges.map(({ id, source, target, targetHandle }) => ({ id, source, target, targetHandle, sourceHandle: "out" })),
   }
 }
 
@@ -163,15 +167,14 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
   useEffect(() => () => report.current.onIssues([]), [])
 
   const byId = new Map(nodes.map(node => [node.id, node]))
-  function validConnection(connection: Connection | Edge) {
+  function connectionSlot(connection: Connection | Edge) {
     const source = byId.get(connection.source), target = byId.get(connection.target)
-    if (!source || !target || source.id === target.id) return false
-    const slot = slots(target.data.block).find(({ handle }) => handle === connection.targetHandle)
-    return Boolean(slot && output(source.data.block) === slot.accepts)
+    if (!source || !target || source.id === target.id) return undefined
+    return slots(target.data.block).find(({ handle, accepts }) =>
+      handle === connection.targetHandle && accepts === output(source.data.block))
   }
   function connect(connection: Connection) {
-    const target = byId.get(connection.target)
-    const slot = target && slots(target.data.block).find(({ handle }) => handle === connection.targetHandle)
+    const slot = connectionSlot(connection)
     if (!slot) return
     setEdges(current => addEdge({ ...connection, id: `e-${connection.source}-${connection.target}-${slot.handle}` },
       slot.many ? current : current.filter(edge => !(edge.target === connection.target && edge.targetHandle === slot.handle))))
@@ -185,7 +188,7 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
     const position = adjacent ? { x: prior.position.x + COLUMN, y: prior.position.y }
       : { x: data.kind === "python" ? 0 : column * COLUMN, y: nodes.length ? Math.max(...nodes.map(node => node.position.y)) + ROW : 0 }
     setNodes(current => [...current.map(node => ({ ...node, selected: false })), {
-      id, type: "block", data: { block: data }, selected: true,
+      id, type: "block", ariaLabel: nodeLabel(id, data), data: { block: data }, selected: true,
       position,
     }])
     setSelected(id)
@@ -198,7 +201,7 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
     setSelected(null)
   }
   function update(block: BlockData) {
-    setNodes(current => current.map(node => node.id === selected ? { ...node, data: { block } } : node))
+    setNodes(current => current.map(node => node.id === selected ? { ...node, ariaLabel: nodeLabel(node.id, block), data: { block } } : node))
   }
   function focusRequired(kind: "source" | "trigger" | "action") {
     setPalette(false)
@@ -235,7 +238,7 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
         <Cards.Provider value={cards}>
         <ReactFlow<FlowNode, Edge> nodes={nodes} edges={dependencies} nodeTypes={nodeTypes} minZoom={0.2} fitView fitViewOptions={{ padding: 0.075 }}
           onInit={instance => { flow.current = instance }}
-          onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} isValidConnection={validConnection}
+          onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect} isValidConnection={connection => Boolean(connectionSlot(connection))}
           onNodeMouseEnter={(_, node) => setHover(node.id)} onNodeMouseLeave={() => setHover(null)}
           onNodeDoubleClick={(_, node) => {
             const block = node.data.block
@@ -276,7 +279,10 @@ export function BlockEditor({ graph, readOnly, onChange, onIssues, onOpen, onHig
             {rules.map(rule => <p key={rule}>{rule}</p>)}
             <p className="text-(--color-muted)">{rules.length === 2 ? "Stay flat when both or neither rule matches." : rules.length ? "Stay flat otherwise." : "Stay flat until you add a rule."}</p>
           </div>}
-          <Inspector node={active} problem={active && nodeErrors?.get(active.id)} readOnly={readOnly} update={update} remove={() => { if (active) remove(active.id) }} />
+          <Inspector inputs={active && <BlockInputs graph={currentGraph} target={active.id} readOnly={readOnly}
+            connect={(source, targetHandle) => connect({ source, target: active.id, targetHandle, sourceHandle: "out" })}
+            disconnect={id => setEdges(current => current.filter(edge => edge.id !== id))} />}
+            node={active} problem={active && nodeErrors?.get(active.id)} readOnly={readOnly} update={update} remove={() => { if (active) remove(active.id) }} />
         </div>
       </aside>
     </div>
@@ -383,12 +389,49 @@ function SourceFields({ block, id, update, readOnly }: {
   </>
 }
 
-function Inspector({ node, problem, readOnly, update, remove }: {
+export function BlockInputs({ graph, target, readOnly, connect, disconnect }: {
+  graph: BlockGraph; target: string; readOnly: boolean
+  connect: (source: string, slot: Slot) => void; disconnect: (id: string) => void
+}) {
+  const block = graph.nodes.find(node => node.id === target)
+  if (!block) return null
+  return slots(block.data).map(({ handle, accepts, many }) => {
+    const id = `block-${target}-connection-${handle}`
+    const links = new Map(graph.edges.filter(edge => edge.target === target && edge.targetHandle === handle)
+      .map(edge => [edge.source, edge.id]))
+    const candidates = graph.nodes.filter(node => node.id !== target && output(node.data) === accepts)
+    const hasChoices = links.size > 0 || candidates.length > 0
+    return <div key={handle}>
+      <Field id={id} label={many ? "Edit inputs" : `Connect ${portNames[handle]}`}>
+        <select id={id} className={CONTROL} value={many ? "" : links.keys().next().value ?? ""}
+          disabled={readOnly || !hasChoices} aria-describedby={hasChoices ? undefined : id + "-hint"}
+          onChange={event => {
+            const source = event.target.value
+            const edge = links.get(source)
+            if (many && edge) disconnect(edge)
+            else if (!many && source === "") links.forEach(disconnect)
+            else if (candidates.some(node => node.id === source)) connect(source, handle)
+          }}>
+          <option value="" disabled={many}>{many ? "Choose a connection" : "Disconnected"}</option>
+          {candidates.map(node => <option key={node.id} value={node.id}>
+            {many && (links.has(node.id) ? "Disconnect " : "Connect ")}{nodeLabel(node.id, node.data)}
+          </option>)}
+        </select>
+      </Field>
+      {!hasChoices && <p id={id + "-hint"} className="text-xs text-muted-foreground">
+        {readOnly ? "No compatible blocks." : accepts === "number" ? "Add a number block." : "Add a condition block."}
+      </p>}
+    </div>
+  })
+}
+
+function Inspector({ node, problem, readOnly, update, remove, inputs }: {
+  inputs: ReactNode
   problem?: string
   node: FlowNode | undefined; readOnly: boolean; update: (block: BlockData) => void; remove: () => void
 }) {
   if (!node) return <p className="p-4 text-sm text-(--color-muted)">
-    {readOnly ? "Select a block to inspect its settings." : "Drag a dot on the right to a matching input on the left. Cyan carries numbers. Green carries conditions."}
+    {readOnly ? "Select a block to inspect its settings." : "Select a block to edit its settings and connections."}
   </p>
   const block = node.data.block
   const id = `block-${node.id}`
@@ -458,6 +501,7 @@ function Inspector({ node, problem, readOnly, update, remove }: {
     {block.kind === "choose" && <p>Connect a condition to test. Use the yes input when it passes and the no input otherwise.</p>}
     {block.kind === "signal" && <p className="text-(--color-muted)">Targets {block.side} while its trigger is true.</p>}
     {(block.kind === "all" || block.kind === "any") && <p className="text-(--color-muted)">Connect two or more conditions.</p>}
+    {inputs}
     {problem && <p className="text-(--color-danger)">{problem}</p>}
   </div>
 }
