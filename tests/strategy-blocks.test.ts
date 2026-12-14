@@ -4,6 +4,7 @@ import { tradingCards } from "../src/lib/trading-card.ts"
 import { execFileSync } from "node:child_process"
 import { allTemplates } from "../src/lib/strategy-templates.ts"
 import { strategyProblem } from "../src/lib/strategy-context.ts"
+import { blocksToPython, changeBlocks, pythonToBlocks } from "../src/lib/python-blocks.ts"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { applyTradingRule, type TradingRule, compileGraph, MAX_BARS, parsePython, STARTER_SOURCE, type BlockData, type BlockEdge, type BlockGraph, type Slot } from "../src/lib/strategy-blocks.ts"
@@ -439,4 +440,17 @@ test("cron settings accept only single-spaced fields from the engine charset", (
     assert.notEqual(cron(value), null, JSON.stringify(value))
   }
   assert.equal(readTrigger('trigger("cron", "0 9\t* * 1-5")'), null)
+})
+
+test("rejects a scalar projection that would strip spaces inside custom Python", () => {
+  const source = STARTER_SOURCE.replace(/^target = /m, 'note = """keep  \nthis"""\ntarget = ')
+  const result = parsePython(source)
+  assert.equal(result.ok, false)
+  if (!result.ok) assert.match(result.message, /Line 4/)
+  const logic = pythonToBlocks(source)
+  assert.ok(logic.ok)
+  assert.equal(blocksToPython(logic), source)
+  const edited = changeBlocks(logic, { action: "append" }, ["size = 2"])
+  assert.ok(edited.ok)
+  assert.equal(edited.source, source + "size = 2\n")
 })

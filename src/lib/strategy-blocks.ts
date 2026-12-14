@@ -604,10 +604,12 @@ export function parsePython(source: string): ParseResult {
     }
   }
   program.mode = modes.find(mode => text.at(-1) === "target = " + actions[mode]) ?? "both"
-  const base = lines(programToPython(program))
+  const generated = programToPython(program)
+  const base = lines(generated)
   const start = base.length - 1
   if (text.length > base.length) program.statements = statements(text.slice(start, -1).join("\n"))
-  const expected = program.statements?.length ? lines(programToPython(program)) : base
+  const canonical = program.statements?.length ? programToPython(program) : generated
+  const expected = lines(canonical)
   const differs = Array.from({ length: Math.max(expected.length, text.length) }, (_, index) => index)
     .find(index => expected[index] !== text[index])
   if (differs !== undefined) {
@@ -615,6 +617,13 @@ export function parsePython(source: string): ParseResult {
       ok: false, line: differs + 1,
       message: `Line ${differs + 1} differs from the block form. Expected: ${expected[differs]?.trim() || "(no line)"}`,
     }
+  }
+  if (source !== canonical) {
+    const original = source.split("\n")
+    const formatted = canonical.split("\n")
+    const index = original.findIndex((line, index) => line !== formatted[index])
+    const line = index < 0 ? original.length : index + 1
+    return { ok: false, line, message: `Line ${line} would be reformatted by the signal blocks.` }
   }
   return { ok: true, graph: programToGraph(program) }
 }
