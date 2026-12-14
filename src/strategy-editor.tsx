@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { createStrategiesClient, type StrategyDetail } from "@/lib/strategies-api"
+import { createStrategiesClient, strategyHref, type StrategyDetail } from "@/lib/strategies-api"
 import { parsePython, type BlockGraph, type CodeSpan } from "@/lib/strategy-blocks"
 import { planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
 import { allTemplates } from "@/lib/strategy-templates"
@@ -26,7 +26,9 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: string) => void }) {
+export function StrategyEditor({ id, onTitle, blockId, blockVersion }: {
+  id: string; onTitle: (title: string) => void; blockId: string | null; blockVersion: string | null
+}) {
   const [detail, setDetail] = useState<StrategyDetail | null>(null)
   const [source, setSource] = useState("")
   const [recovered, setRecovered] = useState(false)
@@ -54,7 +56,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
     api.detail(id).then(detail => {
       if (closed) return
       let draft: string | null = null
-      if (!detail.read_only) {
+      if (!detail.read_only && !blockId) {
         try { draft = readStrategyDraft(window.localStorage, id, detail.version) }
         catch { setDraftUnavailable(true) }
       }
@@ -68,7 +70,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
       setLoadError(null)
     }, error => { if (!closed) setLoadError(errorText(error)) })
     return () => { closed = true }
-  }, [id, retry])
+  }, [id, retry, blockId])
 
   function refreshDiagram(next: string) {
     const parsed = parsePython(next)
@@ -89,7 +91,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
     setHighlight(null)
   }
 
-  const readOnly = Boolean(detail?.read_only) || busy
+  const readOnly = Boolean(detail?.read_only || blockId) || busy
   const dirty = Boolean(detail && source !== detail.source)
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
   }, [dirty, blocked])
 
   function edit(next: string) {
-    if (!detail || detail.read_only || busy) return
+    if (!detail || readOnly) return
     setSource(next)
     if (next === detail.source) setRecovered(false)
     try {
@@ -122,7 +124,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
   }
 
   function save() {
-    if (!detail || detail.read_only || busy || blocked || contextError !== undefined || !dirty || !source.trim()) return
+    if (!detail || readOnly || blocked || contextError !== undefined || !dirty || !source.trim()) return
     setBusy(true)
     setError(null)
     setNotice("")
@@ -158,7 +160,8 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
       </div>
       {blocked && <span role="status" className="text-xs text-danger-text">Fix block errors to update the code and save.</span>}
       <div className="ml-auto flex flex-wrap gap-2">
-        {!detail.read_only && <Templates dirty={dirty || blocked} disabled={readOnly} load={replaceSource} />}
+        {blockId && <Button asChild size="sm" variant="outline"><a href={`${strategyHref(id)}?tab=editor`}>Open editor</a></Button>}
+        {!detail.read_only && !blockId && <Templates dirty={dirty || blocked} disabled={readOnly} load={replaceSource} />}
         {!detail.read_only && (dirty || blocked) && <Dialog>
           <DialogTrigger asChild><Button size="sm" variant="outline" disabled={busy}>Discard draft</Button></DialogTrigger>
           <DialogContent>
@@ -171,9 +174,11 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
           </DialogContent>
         </Dialog>}
         <Button size="sm" variant="outline" disabled>Backtest · Coming soon</Button>
-        {!detail.read_only && <Button size="sm" disabled={busy || blocked || contextError !== undefined || !dirty || !source.trim()} onClick={save}>Save version</Button>}
+        {!detail.read_only && !blockId && <Button size="sm" disabled={busy || blocked || contextError !== undefined || !dirty || !source.trim()} onClick={save}>Save version</Button>}
       </div>
     </div>
+    {blockId && (blockVersion !== detail.version || !signals?.nodes.some(node => node.id === blockId)) &&
+      <p role="status" className="border-b px-3 py-2 text-sm">This block is unavailable in the saved strategy.</p>}
     {contextError && !detail.read_only && <p role="alert" className="border-b px-3 py-2 text-xs text-danger-text">{contextError}</p>}
     {(error || recovered || (draftUnavailable && dirty)) && <div className="grid shrink-0 gap-2 border-b p-2">
       {error && <Alert variant="destructive" role="alert"><AlertTitle>Strategy request failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
@@ -193,7 +198,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
         </section>}
         {signals && <section hidden={diagram || mode === "code"} className="h-full min-h-0 min-w-0" aria-label="Blocks">
           <Suspense fallback={<Skeleton className="h-full" />}>
-            <BlockEditor key={graphVersion} graph={signals} readOnly={readOnly} onChange={next => { if (next !== source) edit(next) }}
+            <BlockEditor key={graphVersion} focusId={blockVersion === detail.version ? blockId : null} graph={signals} readOnly={readOnly} onChange={next => { if (next !== source) edit(next) }}
               onHighlight={split && !diagram ? setHighlight : undefined} onOpen={navigate}
               onIssues={issues => setBlocked(issues.length > 0)} />
           </Suspense>
