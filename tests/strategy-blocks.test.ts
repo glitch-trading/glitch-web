@@ -468,3 +468,29 @@ test("code with a rejected custom statement stays outside the signal graph", () 
   const corrected = source.replace("state.secret", 'state["score"]')
   assert.equal(compiled(parsed(corrected)), corrected)
 })
+
+test("declaration-like lines inside Python strings round trip as custom code", () => {
+  const note = [
+    'note = """',
+    "long = True",
+    'risk("stop_loss", 2)',
+    'if batch.venue not in ["example-venue"]:',
+    '"""',
+  ].join("\n")
+  const source = compiled(graph({ python: { kind: "python", source: note } }, []))
+  assert.equal(compiled(parsed(source)), source)
+})
+
+test("malformed Python cannot project a partial signal graph", () => {
+  const source = STARTER_SOURCE.replace(/^target = /m, "note = )\ntarget = ")
+  const result = parsePython(source)
+  assert.ok(!result.ok)
+  assert.equal(result.line, 4)
+  assert.match(result.message, /Python syntax/)
+})
+
+test("custom Python blocks reject actual directive calls", () => {
+  for (const source of ['trigger("candle", "1h")', 'if long:\n    risk("stop_loss", 2)']) {
+    rejected(graph({ python: { kind: "python", source } }, []), /Use the required Trigger or a Risk control/)
+  }
+})
