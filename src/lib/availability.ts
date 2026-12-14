@@ -10,7 +10,7 @@ export const endpoints = {
 } as const
 
 export type Endpoint = keyof typeof endpoints
-export type Feature = Endpoint | "quality" | "maker" | "candles"
+export type Feature = Endpoint | "portfolio" | "quality" | "maker" | "candles"
 export type Status = "ready" | "soon" | "offline" | "checking"
 export type Availability = Partial<Record<Feature, Status>> & { marketLinks?: ReadonlySet<string> }
 
@@ -29,6 +29,7 @@ export function statusLabel(status: Status = "checking") {
 export function featureFor(location: string): Feature | undefined {
   if (!location.startsWith("/") || location.startsWith("//") || /[\\#\p{Cc}]/u.test(location)) return
   const path = canonicalDashboardLocation(location.split("?")[0], "").split("?")[0]
+  if (path === "/portfolio") return "portfolio"
   if (strategyPath(path) !== undefined) return "strategies"
   if (path === "/strategies/lab/maker-competition") return "maker"
   if (/^\/strategies\/lab\/(ledger|[1-9]\d{0,18})$/.test(path)) return "lab"
@@ -45,6 +46,7 @@ export function featureFor(location: string): Feature | undefined {
 export function statusFor(location: string, availability: Availability): Status {
   const feature = featureFor(location)
   if (!feature) return "soon"
+  if (feature === "portfolio") return "ready"
   const status = availability[feature] ?? "checking"
   if (feature === "strategies" && canonicalDashboardLocation(location.split("?")[0], "").split("?")[0] === "/strategies") {
     if (status !== "ready" && availability.lab === "ready") return "ready"
