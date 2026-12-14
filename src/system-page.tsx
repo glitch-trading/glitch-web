@@ -1,3 +1,4 @@
+import { useFeatures } from "./lib/availability"
 import { useEffect, useRef, useState, type FormEvent, type Ref } from "react"
 import { RouteTabs } from "./route-tabs"
 import { ExternalLink } from "lucide-react"
@@ -230,13 +231,14 @@ export function SystemPage({ route, navigate }: {
   navigate: (href: string) => void
 }) {
   const { name, tab } = route
+  const features = useFeatures()
   return name ? <>
     <Button variant="link" className="justify-self-start px-0" asChild><a href="/containers">All containers</a></Button>
     <h2 className="break-all text-xl font-semibold">{name}</h2>
     <RouteTabs label="Container" active={tab} navigate={navigate} tabs={[
       { key: "overview", label: "Overview", href: `/containers/${name}` },
       { key: "logs", label: "Logs", href: `/containers/${name}/logs` },
-      { key: "terminal", label: "Terminal", href: `/containers/${name}/terminal` },
+      { key: "terminal", label: "Terminal", status: features.terminal ?? "checking", href: `/containers/${name}/terminal` },
     ]} />
     {tab === "logs" ? <Logs container={name} /> : <ContainerResource name={name} terminal={tab === "terminal"} />}
   </> : <ContainerResource name={null} terminal={false} />

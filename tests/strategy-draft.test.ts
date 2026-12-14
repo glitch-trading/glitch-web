@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { readStrategyDraft, writeStrategyDraft } from "../src/lib/strategy-draft.ts"
+import { planEdit, readStrategyDraft, writeStrategyDraft } from "../src/lib/strategy-draft.ts"
 
 test("recovers a draft only for its strategy and saved base version", () => {
   const values = new Map<string, string>()
@@ -24,4 +24,11 @@ test("reports a storage failure so the editor can warn about draft loss", () => 
     removeItem: () => { throw failure },
   }
   assert.throws(() => writeStrategyDraft(storage, "abc", "v1", "draft", "saved"), failure)
+})
+
+test("a replacement always rebuilds the blocks, even when the code is unchanged", () => {
+  assert.deepEqual(planEdit("saved", "saved", true), { refresh: true, edit: false })
+  assert.deepEqual(planEdit("saved", "saved", false), { refresh: false, edit: false })
+  assert.deepEqual(planEdit("draft", "saved", true), { refresh: true, edit: true })
+  assert.deepEqual(planEdit("draft", "saved", false), { refresh: true, edit: true })
 })

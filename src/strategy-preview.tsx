@@ -1,17 +1,10 @@
+import { StrategyNodeCard, type StrategyCard } from "./strategy-node-card"
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Mode = "blocks" | "code";
 
-type Tone = "default" | "accent" | "cyan" | "magenta" | "amber" | "danger";
-
-type ParamRow = { key: string; value: string; tone?: Tone };
-
-type PreviewNode = {
+type PreviewNode = StrategyCard & {
 	id: string;
-	kind: "source" | "indicator" | "condition" | "action";
-	fn: string;
-	title: string;
-	rows: ParamRow[];
 	x: number;
 	y: number;
 	height: number;
@@ -132,33 +125,6 @@ const EDGES: Edge[] = [
 	{ from: "trig", to: "perp", slot: "trigger", carries: "bool" },
 	{ from: "trig", to: "no_5m", slot: "trigger", carries: "bool" },
 ];
-
-const KIND_COLORS: Record<
-	PreviewNode["kind"],
-	{ bg: string; fg: string; border: string }
-> = {
-	source: { bg: "#13141d", fg: "#9aa3b8", border: "rgba(154,163,184,0.25)" },
-	indicator: {
-		bg: "#0a1f24",
-		fg: "var(--color-cyan)",
-		border: "rgba(34,211,238,0.30)",
-	},
-	condition: { bg: "#2a2010", fg: "#fbbf24", border: "rgba(251,191,36,0.30)" },
-	action: {
-		bg: "#0a1f12",
-		fg: "var(--color-accent)",
-		border: "rgba(34,197,94,0.35)",
-	},
-};
-
-const TONE_COLOR: Record<Tone, string> = {
-	default: "var(--color-text)",
-	accent: "var(--color-accent)",
-	cyan: "var(--color-cyan)",
-	magenta: "var(--color-magenta)",
-	amber: "#fbbf24",
-	danger: "var(--color-danger)",
-};
 
 const CANVAS_WIDTH = 1080;
 const CANVAS_HEIGHT = 400;
@@ -453,57 +419,9 @@ function BlocksCanvas() {
 				</svg>
 
 				{NODES.map((node) => (
-					<NodeCard key={node.id} node={node} />
+					<StrategyNodeCard key={node.id} node={node}
+							style={{ position: "absolute", left: node.x, top: node.y, width: NODE_WIDTH, height: node.height }} />
 				))}
-			</div>
-		</div>
-	);
-}
-
-function NodeCard({ node }: { node: PreviewNode }) {
-	const palette = KIND_COLORS[node.kind];
-	return (
-		<div
-			className="absolute rounded-lg border text-[11px] font-mono"
-			style={{
-				left: node.x,
-				top: node.y,
-				width: NODE_WIDTH,
-				height: node.height,
-				background: "var(--color-surface)",
-				borderColor: palette.border,
-			}}
-		>
-			<div
-				className="flex items-center justify-between px-3 py-1.5 rounded-t-lg text-[10px] uppercase tracking-wider"
-				style={{ background: palette.bg, color: palette.fg }}
-			>
-				<span className="font-medium">{node.kind}</span>
-				<span style={{ opacity: 0.75 }}>{node.fn}</span>
-			</div>
-			<div className="px-3 pt-2 pb-2">
-				<div
-					className="font-medium mb-1.5"
-					style={{ color: "var(--color-text)" }}
-				>
-					{node.title}
-				</div>
-				<div className="space-y-0.5 mt-1">
-					{node.rows.map((row) => (
-						<div
-							key={row.key}
-							className="flex items-center justify-between gap-2"
-						>
-							<span style={{ color: "var(--color-muted)" }}>{row.key}</span>
-							<span
-								className="truncate"
-								style={{ color: TONE_COLOR[row.tone ?? "default"] }}
-							>
-								{row.value}
-							</span>
-						</div>
-					))}
-				</div>
 			</div>
 		</div>
 	);

@@ -1,3 +1,4 @@
+import { FeatureNotice } from "./availability"
 import { useEffect, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -14,7 +15,8 @@ export function StudyPage({ id, params, navigate }: {
   navigate: (href: string) => void
 }) {
   const base = `/strategies/lab/${id}`
-  const tab = params.get("tab") === "backtests" ? "backtests" : params.get("tab") === "code" ? "code" : "evidence"
+  const requested = params.get("tab")
+  const tab = requested === "backtests" || requested === "runs" || requested === "code" ? requested : "evidence"
   const standalone = id === "ledger" || id === "maker-competition"
   return <>
     <Button variant="link" className="justify-self-start px-0" asChild><a href="/strategies">All strategies</a></Button>
@@ -23,13 +25,15 @@ export function StudyPage({ id, params, navigate }: {
       <Badge variant="outline">Read-only</Badge>
     </div>
     {!standalone && <RouteTabs label="Lab study" active={tab} navigate={navigate} tabs={[
-      { key: "code", label: "Code", href: `${base}?tab=code` },
-      { key: "backtests", label: "Backtests", href: `${base}?tab=backtests` },
+      { key: "code", label: "Code", status: "soon", href: `${base}?tab=code` },
+      { key: "backtests", label: "Backtests", status: "soon", href: `${base}?tab=backtests` },
+      { key: "runs", label: "Compare runs", href: `${base}?tab=runs` },
       { key: "evidence", label: "Evidence", href: base },
     ]} />}
     {id === "ledger" ? <LabPage path="/ledger" /> : id === "maker-competition" ? <LabPage path="/maker-competition" />
-      : tab === "code" ? <p className="text-sm text-muted-foreground">Editable source is unavailable for this Lab study.</p>
-      : tab === "backtests" ? <LabRunComparison id={id} />
+      : tab === "code" ? <FeatureNotice label="Lab source code" status="soon" />
+      : tab === "backtests" ? <FeatureNotice label="Backtests" status="soon" />
+      : tab === "runs" ? <LabRunComparison id={id} />
       : <LabPage path={`/run/${id}`} includeEvidence />}
   </>
 }

@@ -1,3 +1,4 @@
+import { statusLabel, useFeatures } from "../lib/availability"
 import { useEffect, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -50,6 +51,7 @@ function FactTable({ rows }: { rows: { label: string; fact: Fact; website?: bool
 }
 
 function CompanyDetail({ company, recent_news: articles }: Detail) {
+  const { markets, marketLinks } = useFeatures()
   const rows = [
     { label: "Name", fact: company.name },
     { label: "Type", fact: { ...company.type, value: kinds[company.type.value] } },
@@ -70,7 +72,8 @@ function CompanyDetail({ company, recent_news: articles }: Detail) {
       <CardHeader><CardTitle>Related markets</CardTitle></CardHeader>
       <CardContent><ul className="grid gap-2 text-sm">{company.related_markets.map(({ value, source, checked }) =>
         <li key={marketPath(value.pair, value.venue)} className="flex flex-wrap gap-x-3">
-          <a className="underline underline-offset-4" href={marketPath(value.pair, value.venue)}>{value.pair} · {value.venue}</a>
+          {marketLinks?.has(marketPath(value.pair, value.venue)) ? <a className="underline underline-offset-4" href={marketPath(value.pair, value.venue)}>{value.pair} · {value.venue}</a>
+            : <span>{value.pair} · {value.venue} · {statusLabel(markets === "ready" ? "offline" : markets)}</span>}
           <ExternalLink url={source} label="Source" />
           <span className="text-muted-foreground">{checked} UTC</span>
         </li>)}</ul></CardContent>

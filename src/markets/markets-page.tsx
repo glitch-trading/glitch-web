@@ -75,7 +75,7 @@ function MarketIndex({ pairs, disabled, navigate }: { pairs: Pair[]; disabled: b
           <span className="w-10 text-xs text-muted-foreground">{typeLabel(type)}</span>
           {pair.venues.filter(venue => venue.instrument === type).map(venue =>
             <MarketLink key={venue.id} href={marketPath(pair.id, venue.id)} navigate={navigate} variant="secondary" size="sm">
-              <VenueDot pair={pair} id={venue.id} />{venue.name}<span className="text-xs text-muted-foreground">{venueKinds[venue.kind]}</span>
+              <VenueDot pair={pair} id={venue.id} />{venue.name}<span className="text-xs text-muted-foreground">{archived(venue) ? "Archive" : venueKinds[venue.kind]}</span>
             </MarketLink>)}
         </div>)}
       </MarketPanel>)}

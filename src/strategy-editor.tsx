@@ -1,19 +1,20 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { strategyProblem } from "./lib/strategy-context"
+import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { createStrategiesClient, strategyHref, type StrategyDetail } from "@/lib/strategies-api"
-import { parsePython, STARTER_SOURCE, type BlockGraph } from "@/lib/strategy-blocks"
-import { readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
+import { createStrategiesClient, type StrategyDetail } from "@/lib/strategies-api"
+import { parsePython, type BlockGraph, type CodeSpan } from "@/lib/strategy-blocks"
+import { planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
 import { allTemplates } from "@/lib/strategy-templates"
 
+const LogicEditor = lazy(() => import("./logic-editor").then(module => ({ default: module.LogicEditor })))
 const PythonEditor = lazy(() => import("./python-editor").then(module => ({ default: module.PythonEditor })))
 const BlockEditor = lazy(() => import("./block-editor").then(module => ({ default: module.BlockEditor })))
 
 const api = createStrategiesClient()
-const PARSE_DELAY_MS = 300
 
 export const STRATEGY_EVENT = "glitch:strategy"
 export type StrategyEvent = CustomEvent<{ id: string; saved: boolean }>
@@ -21,13 +22,11 @@ function announce(id: string, saved: boolean) {
   window.dispatchEvent(new CustomEvent(STRATEGY_EVENT, { detail: { id, saved } }))
 }
 
-type Blocks = { graph: BlockGraph; key: number } | { error: string } | null
-
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate: (href: string) => void; onTitle: (title: string) => void }) {
+export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: string) => void }) {
   const [detail, setDetail] = useState<StrategyDetail | null>(null)
   const [source, setSource] = useState("")
   const [recovered, setRecovered] = useState(false)
@@ -37,12 +36,18 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
   const [blocked, setBlocked] = useState(false)
-  const [blocks, setBlocks] = useState<Blocks>(null)
+  const [graphVersion, setGraphVersion] = useState(0)
+  const [signals, setSignals] = useState<BlockGraph | null>(null)
+  const [scope, setScope] = useState<number | null>(null)
+  const [highlight, setHighlight] = useState<CodeSpan | null>(null)
+  const [cursor, setCursor] = useState<{ offset: number } | null>(null)
   const [retry, setRetry] = useState(0)
-  const fromBlocks = useRef<string | null>(null)
-  const keys = useRef(0)
+  const [mode, setMode] = useState<"blocks" | "code" | "split">("blocks")
+  const contextError = useMemo(() => strategyProblem(source), [source])
+  const split = mode === "split"
+  const diagram = !signals || scope !== null
 
-  useEffect(() => { if (detail) onTitle(`${detail.name} · editor`) }, [detail, onTitle])
+  useEffect(() => { if (detail) onTitle(`${detail.name} · builder`) }, [detail, onTitle])
 
   useEffect(() => {
     let closed = false
@@ -54,35 +59,48 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
         catch { setDraftUnavailable(true) }
       }
       setRecovered(draft !== null && draft !== detail.source)
-      setSource(draft ?? detail.source)
+      const initial = draft ?? detail.source
+      setSource(initial)
+      refreshDiagram(initial)
+      setScope(null)
+      setCursor(null)
       setDetail(detail)
       setLoadError(null)
     }, error => { if (!closed) setLoadError(errorText(error)) })
     return () => { closed = true }
   }, [id, retry])
 
-  useEffect(() => {
-    if (!detail || source === fromBlocks.current) return
-    const timer = setTimeout(() => {
-      const parsed = parsePython(source)
-      if (parsed.ok) setBlocks({ graph: parsed.graph, key: ++keys.current })
-      else setBlocks({ error: parsed.message })
-    }, PARSE_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [detail, source])
+  function refreshDiagram(next: string) {
+    const parsed = parsePython(next)
+    setGraphVersion(value => value + 1)
+    setSignals(parsed.ok ? parsed.graph : null)
+    setBlocked(false)
+    setHighlight(null)
+  }
+
+  function editSource(next: string, replace = false) {
+    const plan = planEdit(next, source, replace)
+    if (plan.refresh) refreshDiagram(next)
+    if (plan.edit) edit(next)
+  }
+
+  function navigate(offset: number | null) {
+    setScope(offset)
+    setHighlight(null)
+  }
 
   const readOnly = Boolean(detail?.read_only) || busy
   const dirty = Boolean(detail && source !== detail.source)
 
   useEffect(() => {
-    if (!dirty) return
+    if (!dirty && !blocked) return
     function confirmLeave(event: BeforeUnloadEvent) {
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener("beforeunload", confirmLeave)
     return () => window.removeEventListener("beforeunload", confirmLeave)
-  }, [dirty])
+  }, [dirty, blocked])
 
   function edit(next: string) {
     if (!detail || detail.read_only || busy) return
@@ -97,13 +115,14 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
     announce(id, false)
   }
 
-  function fromCanvas(next: string) {
-    fromBlocks.current = next
-    if (next !== source) edit(next)
+  function replaceSource(next: string) {
+    setScope(null)
+    setCursor(null)
+    editSource(next, true)
   }
 
   function save() {
-    if (!detail || detail.read_only || busy || blocked || !dirty || !source.trim()) return
+    if (!detail || detail.read_only || busy || blocked || contextError !== undefined || !dirty || !source.trim()) return
     setBusy(true)
     setError(null)
     setNotice("")
@@ -118,8 +137,6 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
     }, error => setError(errorText(error))).finally(() => setBusy(false))
   }
 
-  const backtest = () => navigate(`${strategyHref(id)}?tab=backtests`)
-
   if (loadError) return <Alert variant="destructive" role="alert" className="m-3">
     <AlertTitle>Strategy request failed</AlertTitle>
     <AlertDescription className="grid gap-2">{loadError}
@@ -128,29 +145,36 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
   </Alert>
   if (!detail) return <Skeleton className="m-3 h-96" />
 
-  return <div className="flex h-full min-h-0 flex-col">
+  return <div className="flex h-full min-h-[32rem] flex-col">
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
       <span className="font-medium">{detail.name}</span>
       <code className="text-xs text-muted-foreground">strategy.py · {detail.version.slice(0, 12)}</code>
-      {detail.read_only ? <Badge variant="outline">Read-only starter</Badge> : <Badge variant="outline">{dirty ? "Unsaved draft" : "Saved"}</Badge>}
+      {detail.read_only ? <Badge variant="outline">Read-only starter</Badge> : <Badge variant="outline">{dirty || blocked ? "Unsaved draft" : "Saved"}</Badge>}
       {notice && <span role="status" className="text-xs text-muted-foreground">{notice}</span>}
+      <div role="group" aria-label="Builder view" className="flex gap-1 rounded-md border p-0.5">
+        {([["blocks", "Blocks"], ["code", "Code"], ["split", "Split View"]] as const).map(([view, label]) =>
+          <Button key={view} size="sm" variant={mode === view ? "secondary" : "ghost"} aria-pressed={mode === view}
+            disabled={blocked && view === "code"} onClick={() => setMode(view)}>{label}</Button>)}
+      </div>
+      {blocked && <span role="status" className="text-xs text-danger-text">Fix block errors to update the code and save.</span>}
       <div className="ml-auto flex flex-wrap gap-2">
-        {!detail.read_only && <Templates dirty={dirty} disabled={readOnly} load={edit} />}
-        {!detail.read_only && dirty && <Dialog>
+        {!detail.read_only && <Templates dirty={dirty || blocked} disabled={readOnly} load={replaceSource} />}
+        {!detail.read_only && (dirty || blocked) && <Dialog>
           <DialogTrigger asChild><Button size="sm" variant="outline" disabled={busy}>Discard draft</Button></DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Discard unsaved edits?</DialogTitle>
               <DialogDescription>Restore the current saved version of strategy.py.</DialogDescription></DialogHeader>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">Keep editing</Button></DialogClose>
-              <DialogClose asChild><Button variant="destructive" onClick={() => edit(detail.source)}>Discard</Button></DialogClose>
+              <DialogClose asChild><Button variant="destructive" onClick={() => replaceSource(detail.source)}>Discard</Button></DialogClose>
             </DialogFooter>
           </DialogContent>
         </Dialog>}
-        <Button size="sm" variant="outline" onClick={backtest}>Backtest</Button>
-        {!detail.read_only && <Button size="sm" disabled={busy || blocked || !dirty || !source.trim()} onClick={save}>Save as new version</Button>}
+        <Button size="sm" variant="outline" disabled>Backtest · Coming soon</Button>
+        {!detail.read_only && <Button size="sm" disabled={busy || blocked || contextError !== undefined || !dirty || !source.trim()} onClick={save}>Save version</Button>}
       </div>
     </div>
+    {contextError && !detail.read_only && <p role="alert" className="border-b px-3 py-2 text-xs text-danger-text">{contextError}</p>}
     {(error || recovered || (draftUnavailable && dirty)) && <div className="grid shrink-0 gap-2 border-b p-2">
       {error && <Alert variant="destructive" role="alert"><AlertTitle>Strategy request failed</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {recovered && <Alert role="status"><AlertTitle>Local draft recovered</AlertTitle>
@@ -158,47 +182,45 @@ export function StrategyEditor({ id, navigate, onTitle }: { id: string; navigate
       {draftUnavailable && dirty && <Alert variant="destructive"><AlertTitle>Draft recovery is unavailable</AlertTitle>
         <AlertDescription>Save a new version before closing this window.</AlertDescription></Alert>}
     </div>}
-    <div className="grid min-h-0 flex-1 grid-rows-2 gap-2 p-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-1">
-      <section className="min-h-0" aria-label="Python">
-        <Suspense fallback={<Skeleton className="h-full" />}>
-          <PythonEditor fill source={source} onChange={edit} readOnly={readOnly} onSave={dirty ? save : undefined} onBacktest={backtest}
-            status={detail.read_only ? "Read-only" : dirty ? "Unsaved" : "Saved"} />
-        </Suspense>
-      </section>
-      <section className="min-h-0" aria-label="Blocks">
-        {blocks === null ? <Skeleton className="h-full" />
-          : "error" in blocks ? <Alert role="status" className="h-full content-start">
-            <AlertTitle>This Python cannot be shown as blocks</AlertTitle>
-            <AlertDescription className="grid gap-2">
-              <span>{blocks.error}</span>
-              <span>The blocks return once the Python is back in the form the block editor writes.</span>
-              {!detail.read_only && <Button type="button" size="sm" variant="outline" className="justify-self-start" disabled={readOnly}
-                onClick={() => edit(STARTER_SOURCE)}>Replace with block starter</Button>}
-            </AlertDescription>
-          </Alert>
-          : <Suspense fallback={<Skeleton className="h-full" />}>
-            <BlockEditor key={blocks.key} graph={blocks.graph} readOnly={readOnly} onChange={fromCanvas}
+    <div className="@container min-h-0 flex-1 p-2">
+      <div className={split ? "grid h-full min-h-0 grid-rows-[minmax(26rem,3fr)_minmax(16rem,2fr)] gap-2 overflow-auto @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:grid-rows-1" : "h-full"}>
+        {diagram && mode !== "code" && <section className="min-h-0 min-w-0 h-full" aria-label="Logic diagram">
+          <Suspense fallback={<Skeleton className="h-full" />}>
+            <LogicEditor source={source} readOnly={readOnly || blocked} onChange={next => editSource(next)} scope={scope} navigate={navigate}
+              onHighlight={split ? setHighlight : undefined}
+              goTo={offset => { setCursor({ offset: source.slice(0, offset).replace(/\r\n/g, "\n").length }); if (!split) setMode("code") }} />
+          </Suspense>
+        </section>}
+        {signals && <section hidden={diagram || mode === "code"} className="h-full min-h-0 min-w-0" aria-label="Blocks">
+          <Suspense fallback={<Skeleton className="h-full" />}>
+            <BlockEditor key={graphVersion} graph={signals} readOnly={readOnly} onChange={next => { if (next !== source) edit(next) }}
+              onHighlight={split && !diagram ? setHighlight : undefined} onOpen={navigate}
               onIssues={issues => setBlocked(issues.length > 0)} />
-          </Suspense>}
-      </section>
+          </Suspense>
+        </section>}
+        <section hidden={mode === "blocks"} className="h-full min-h-0 min-w-0" aria-label="Code">
+          <Suspense fallback={<Skeleton className="h-full" />}>
+            <PythonEditor fill source={source} cursor={cursor} highlight={split && !blocked ? highlight : null}
+              onChange={next => editSource(next)} readOnly={readOnly || blocked} onSave={dirty && !contextError && !blocked ? save : undefined}
+              status={blocked ? "Last valid code" : detail.read_only ? "Read-only" : dirty ? "Unsaved" : "Saved"} />
+          </Suspense>
+        </section>
+      </div>
     </div>
   </div>
 }
 
 function Templates({ dirty, disabled, load }: { dirty: boolean; disabled: boolean; load: (source: string) => void }) {
-  const [pending, setPending] = useState<string | null>(null)
-  return <>
-    {Object.keys(allTemplates).map(name => <Button key={name} size="sm" variant="ghost" disabled={disabled}
-      onClick={() => { if (dirty) setPending(name); else load(allTemplates[name]) }}>{name}</Button>)}
-    <Dialog open={pending !== null} onOpenChange={open => { if (!open) setPending(null) }}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Replace draft with {pending}?</DialogTitle>
-          <DialogDescription>This replaces the Python source currently in the editor.</DialogDescription></DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild><Button variant="outline">Keep editing</Button></DialogClose>
-          <Button onClick={() => { if (pending) load(allTemplates[pending]); setPending(null) }}>Load {pending}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </>
+  return <Dialog>
+    <DialogTrigger asChild><Button size="sm" variant="outline" disabled={disabled}>Templates</Button></DialogTrigger>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Load a template</DialogTitle>
+        <DialogDescription>{dirty ? "Choosing a template replaces your unsaved edits." : "Save a new version to keep the template."}</DialogDescription>
+      </DialogHeader>
+      {Object.entries(allTemplates).map(([name, source]) => <DialogClose key={name} asChild>
+        <Button variant="outline" disabled={disabled} onClick={() => load(source)}>{name}</Button>
+      </DialogClose>)}
+    </DialogContent>
+  </Dialog>
 }

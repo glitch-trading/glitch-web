@@ -141,7 +141,11 @@ async function get(path: string, signal: AbortSignal) {
 }
 
 export async function getCatalog(path: string, signal: AbortSignal): Promise<Catalog> {
-  const value = await get(path, signal)
+  return parseCatalog(await get(path, signal))
+}
+
+export function parseCatalog(data: unknown): Catalog {
+  const value = object(data)
   const displayNames = new Map([["hyperliquid", "Hyperliquid"], ["binance", "Binance"], ["coinbase", "Coinbase"]])
   const pairs = list(value.markets, row => {
     const base = text(row.base), quote = text(row.quote)
@@ -162,7 +166,7 @@ export async function getCatalog(path: string, signal: AbortSignal): Promise<Cat
       }),
     }
   })
-  return { pairs, disabled: value.status === "not_supported", comparison: value.comparison == null ? null : text(value.comparison) }
+  return { pairs, disabled: !pairs.length && value.status === "not_supported", comparison: value.comparison == null ? null : text(value.comparison) }
 }
 
 function reader<T>(parse: (value: Record<string, unknown>) => T) {

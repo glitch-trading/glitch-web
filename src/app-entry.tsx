@@ -1,3 +1,4 @@
+import { LoadBoundary } from "./load-boundary"
 import { lazy, Suspense } from "react"
 import { LandingPage } from "./landing-page"
 import { canonicalDashboardLocation } from "./lib/dashboard-routes"
@@ -9,7 +10,9 @@ export function AppEntry() {
   if (canonicalDashboardLocation(pathname, search).split("?")[0] === "/") {
     return <LandingPage />
   }
-  return <Suspense fallback={<p role="status" className="p-4">Opening dashboard…</p>}>
-    <Dashboard />
-  </Suspense>
+  return <LoadBoundary location={pathname}>
+    <Suspense fallback={<p role="status" className="p-4">Opening dashboard…</p>}>
+      <Dashboard />
+    </Suspense>
+  </LoadBoundary>
 }
