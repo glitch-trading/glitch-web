@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Skeleton } from "@/components/ui/skeleton"
 import { createStrategiesClient, type StrategyDetail } from "@/lib/strategies-api"
 import { parsePython, type BlockGraph, type CodeSpan } from "@/lib/strategy-blocks"
-import { readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
+import { planEdit, readStrategyDraft, writeStrategyDraft } from "@/lib/strategy-draft"
 import { allTemplates } from "@/lib/strategy-templates"
 
 const LogicEditor = lazy(() => import("./logic-editor").then(module => ({ default: module.LogicEditor })))
@@ -74,13 +74,14 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
     const parsed = parsePython(next)
     setGraphVersion(value => value + 1)
     setSignals(parsed.ok ? parsed.graph : null)
+    setBlocked(false)
     setHighlight(null)
   }
 
-  function editSource(next: string) {
-    if (next === source) return
-    refreshDiagram(next)
-    edit(next)
+  function editSource(next: string, replace = false) {
+    const plan = planEdit(next, source, replace)
+    if (plan.refresh) refreshDiagram(next)
+    if (plan.edit) edit(next)
   }
 
   function navigate(offset: number | null) {
@@ -117,7 +118,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
   function replaceSource(next: string) {
     setScope(null)
     setCursor(null)
-    editSource(next)
+    editSource(next, true)
   }
 
   function save() {
@@ -185,7 +186,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
       <div className={split ? "grid h-full min-h-0 grid-rows-[minmax(26rem,3fr)_minmax(16rem,2fr)] gap-2 overflow-auto @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:grid-rows-1" : "h-full"}>
         {diagram && mode !== "code" && <section className="min-h-0 min-w-0 h-full" aria-label="Logic diagram">
           <Suspense fallback={<Skeleton className="h-full" />}>
-            <LogicEditor source={source} readOnly={readOnly} onChange={editSource} scope={scope} navigate={navigate}
+            <LogicEditor source={source} readOnly={readOnly || blocked} onChange={next => editSource(next)} scope={scope} navigate={navigate}
               onHighlight={split ? setHighlight : undefined}
               goTo={offset => { setCursor({ offset: source.slice(0, offset).replace(/\r\n/g, "\n").length }); if (!split) setMode("code") }} />
           </Suspense>
@@ -200,7 +201,7 @@ export function StrategyEditor({ id, onTitle }: { id: string; onTitle: (title: s
         <section hidden={mode === "blocks"} className="h-full min-h-0 min-w-0" aria-label="Code">
           <Suspense fallback={<Skeleton className="h-full" />}>
             <PythonEditor fill source={source} cursor={cursor} highlight={split && !blocked ? highlight : null}
-              onChange={editSource} readOnly={readOnly || blocked} onSave={dirty && !contextError && !blocked ? save : undefined}
+              onChange={next => editSource(next)} readOnly={readOnly || blocked} onSave={dirty && !contextError && !blocked ? save : undefined}
               status={blocked ? "Last valid code" : detail.read_only ? "Read-only" : dirty ? "Unsaved" : "Saved"} />
           </Suspense>
         </section>

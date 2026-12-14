@@ -17,3 +17,7 @@ export function writeStrategyDraft(
   if (source === savedSource) storage.removeItem(key)
   else storage.setItem(key, source)
 }
+
+export function planEdit(next: string, current: string, replace: boolean) {
+  return { refresh: replace || next !== current, edit: next !== current }
+}
