@@ -1,6 +1,5 @@
 .strategy-node {
-  --node-amber: #fbbf24;
-  --node-color: #9aa3b8;
+  --node-color: var(--node-neutral);
   --node-header: color-mix(in srgb, var(--node-color) 12%, var(--color-surface));
   --node-border: color-mix(in srgb, var(--node-color) 25%, transparent);
   position: relative;
@@ -24,19 +23,16 @@
 
 .strategy-node[data-kind="indicator"] {
   --node-color: var(--color-cyan);
-  --node-header: #0a1f24;
   --node-border: color-mix(in srgb, var(--node-color) 30%, transparent);
 }
 
 .strategy-node[data-kind="condition"] {
   --node-color: var(--node-amber);
-  --node-header: #2a2010;
   --node-border: color-mix(in srgb, var(--node-color) 30%, transparent);
 }
 
 .strategy-node[data-kind="action"] {
   --node-color: var(--color-accent);
-  --node-header: #0a1f12;
   --node-border: color-mix(in srgb, var(--node-color) 35%, transparent);
 }
 

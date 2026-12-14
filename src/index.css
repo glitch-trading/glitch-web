@@ -72,6 +72,11 @@
     --chart-3: #ec4899;
     --chart-4: #3b82f6;
     --chart-5: var(--destructive);
+    --node-blue: #60a5fa;
+    --node-logic: #c4a2ff;
+    --node-signal: #2dd4bf;
+    --node-amber: #fbbf24;
+    --node-neutral: #9aa3b8;
     --venue-binance: #f0b90b;
     --venue-bitget: #1da2b4;
     --venue-bybit: #f7a600;
