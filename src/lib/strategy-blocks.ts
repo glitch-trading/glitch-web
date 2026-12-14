@@ -612,7 +612,10 @@ export function parsePython(source: string): ParseResult {
   const generated = programToPython(program)
   const base = lines(generated)
   const start = base.length - 1
-  if (text.length > base.length) program.statements = statements(text.slice(start, -1).join("\n"))
+  if (text.length > base.length) {
+    const custom = source.split(/\r\n?|\n/).slice(start, text.length - 1).join("\n")
+    program.statements = statements(custom)
+  }
   const canonical = program.statements?.length ? programToPython(program) : generated
   const expected = lines(canonical)
   const differs = Array.from({ length: Math.max(expected.length, text.length) }, (_, index) => index)
