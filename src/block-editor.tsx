@@ -1,6 +1,6 @@
 import { eventHints, eventKinds, eventOptions, makeTrigger, triggerNames } from "./lib/strategy-trigger"
 import { riskNames } from "./lib/strategy-risk"
-import { getCatalog } from "@/markets/api"
+import { getCatalog, type Pair } from "@/markets/api"
 import { useMarket } from "@/markets/use-market"
 import { modes, modeNames, marketIds, type MarketSource } from "./lib/strategy-settings"
 import { statement, advancedNodes, statementDependencies } from "./lib/advanced-nodes"
@@ -363,33 +363,75 @@ function Count({ id, label, value, min, max = MAX_BARS, disabled, onChange }: {
   </Field>
 }
 
+export function MarketSourcePicker({ pairs, block, id, query, onSearch, update }: {
+  pairs: Pair[]; block: MarketSource; id: string; query: string; onSearch: (query: string) => void
+  update: (data: BlockData) => void
+}) {
+  const terms = query.toLowerCase().trim().split(/\s+/)
+  const choices = { assets: new Map<string, string>(), venues: new Map<string, string>() }
+  for (const pair of pairs) {
+    for (const venue of pair.venues) {
+      const text = [pair.base, pair.quote, pair.label, venue.name, venue.id, venue.symbol, venue.instrument]
+        .join(" ").toLowerCase()
+      if (terms.every(term => text.includes(term))) {
+        choices.assets.set(pair.base.toUpperCase(), pair.base)
+        choices.venues.set(venue.id, venue.name)
+      }
+    }
+  }
+
+  return <>
+    <Field id={id + "-search"} label="Search market feeds">
+      <input id={id + "-search"} type="search" className={CONTROL} autoComplete="off" value={query}
+        onChange={event => onSearch(event.target.value)} />
+    </Field>
+    {(["assets", "venues"] as const).map(key => {
+      const label = key === "assets" ? "Add asset" : "Add venue"
+      const selected = marketIds(block[key], key)
+      const options = [...choices[key]].filter(([value]) => !selected.includes(value))
+      return <Field key={key} id={id + "-add-" + key} label={label}>
+        <select id={id + "-add-" + key} className={CONTROL} value="" disabled={!options.length}
+          onChange={event => {
+            const option = options.find(([value]) => value === event.target.value)
+            if (option) update({ ...block, [key]: [...selected.filter(Boolean), option[0]].join(", ") })
+          }}>
+          <option value="" disabled>{options.length ? "Choose an option" : "No available matches"}</option>
+          {options.map(([value, name]) => <option key={value} value={value}>{name} ({value})</option>)}
+        </select>
+      </Field>
+    })}
+    {choices.assets.size === 0 && <p role="status" className="text-xs text-(--color-muted)">
+      No matching feeds. Clear the search or enter IDs directly.
+    </p>}
+  </>
+}
+
 function SourceFields({ block, id, update, readOnly }: {
   block: MarketSource; id: string; update: (data: BlockData) => void; readOnly: boolean
 }) {
   const { markets } = useFeatures()
-  const catalog = useMarket(markets === "ready" ? "/api/markets" : null, getCatalog, 60000)
-  const pairs = catalog.data?.pairs ?? []
-  const choices = {
-    assets: new Map(pairs.map(pair => [pair.base.toUpperCase(), pair.base])),
-    venues: new Map(pairs.flatMap(pair => pair.venues.map(venue => [venue.id, venue.name] as const))),
-  }
+  const [query, setQuery] = useState("")
+  const catalog = useMarket(!readOnly && markets === "ready" ? "/api/markets" : null, getCatalog, 60000)
+  const pairs = catalog.data?.pairs.filter(pair => pair.venues.length > 0) ?? []
+  let status: string | undefined
+  if (markets !== "ready" || catalog.data?.disabled) status = "Market catalog unavailable. Enter IDs directly."
+  else if (catalog.error) status = "Could not load market feeds. Enter IDs directly or retry."
+  else if (!catalog.data) status = "Loading market feeds…"
+  else if (!pairs.length) status = "The market catalog is empty. Enter IDs directly."
   return <>
-    {(["assets", "venues"] as const).map(key => {
-      const selected = marketIds(block[key], key)
-      const options = [...choices[key]].filter(([value]) => !selected.includes(value))
-      return <Field key={key} id={id + key} label={key === "assets" ? "Assets" : "Venues"}>
+    {(["assets", "venues"] as const).map(key =>
+      <Field key={key} id={id + key} label={key === "assets" ? "Assets" : "Venues"}>
         <input id={id + key} className={CONTROL} disabled={readOnly} autoComplete="off" value={block[key]}
-          placeholder={key === "assets" ? "BTC, ETH" : "hyperliquid, coinbase"}
           onChange={event => update({ ...block, [key]: event.target.value })} />
-        {options.length > 0 && !readOnly && <select className={CONTROL + " mt-1"} value=""
-          aria-label={key === "assets" ? "Add asset" : "Add venue"}
-          onChange={event => update({ ...block, [key]: [...selected.filter(Boolean), event.target.value].join(", ") })}>
-          <option value="" disabled>{key === "assets" ? "Add asset" : "Add venue"}</option>
-          {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select>}
       </Field>
-    })}
+    )}
     <p className="text-xs text-(--color-muted)">Separate IDs with commas. Leave a field blank to accept any value. Each evaluation uses one matching feed.</p>
+    {!readOnly && (status
+      ? <p role="status" className="text-xs text-(--color-muted)">{status}</p>
+      : <MarketSourcePicker pairs={pairs} block={block} id={id} query={query} onSearch={setQuery} update={update} />)}
+    {!readOnly && catalog.error && <Button type="button" size="sm" variant="outline" onClick={catalog.reload}>
+      Retry catalog
+    </Button>}
   </>
 }
 

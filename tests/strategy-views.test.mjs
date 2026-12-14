@@ -82,3 +82,31 @@ test("the block inspector offers only compatible connection choices", async () =
     await vite.close()
   }
 })
+
+test("the market source picker filters feeds and excludes IDs already selected", async () => {
+  const vite = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" })
+  try {
+    const { MarketSourcePicker } = await vite.ssrLoadModule("/src/block-editor.tsx")
+    const venue = { id: "venue-a", name: "Venue A", symbol: "ETH/USD", instrument: "ETH-USD" }
+    const pairs = [
+      { base: "ETH", quote: "USD", label: "ETH/USD", venues: [venue] },
+      { base: "BTC", quote: "USD", label: "BTC/USD", venues: [{ ...venue, id: "venue-b", name: "Venue B", symbol: "BTC/USD", instrument: "BTC-USD" }] },
+    ]
+    function render(assets, venues, query) {
+      return renderToStaticMarkup(createElement(MarketSourcePicker, {
+        pairs, block: { kind: "source", assets, venues }, id: "feed", query, onSearch() {}, update() {},
+      }))
+    }
+    const choices = render("", "", " eth Venue A ")
+    assert.match(choices, /<label for="feed-search"[^>]*>Search market feeds<\/label>/)
+    assert.match(choices, /<option value="ETH">/)
+    assert.match(choices, /<option value="venue-a">/)
+    assert.doesNotMatch(choices, /<option value="(?:BTC|venue-b)">/)
+    const selected = render("eth", "VENUE-A", "ETH")
+    assert.doesNotMatch(selected, /<option value="(?:ETH|venue-a)">/)
+    assert.match(selected, /<select id="feed-add-assets"[^>]*disabled/)
+    assert.match(render("", "", "ETH Venue B"), /role="status"[^>]*>No matching feeds/)
+  } finally {
+    await vite.close()
+  }
+})
