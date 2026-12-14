@@ -82,7 +82,11 @@ export function navigate(state: Workspace, id: number, location: string): Worksp
 export function follow(state: Workspace, id: number, location: string, desktop: { w: number; h: number }): Workspace {
   const win = state.windows.find(win => win.id === id)
   if (!win) throw new Error(`unknown window ${id}`)
-  return ownWindow(location) || ownWindow(href(win)) ? open(state, location, desktop) : navigate(state, id, location)
+  const destination = canonicalDashboardLocation(...split(location))
+  const entersPortfolio = appOf(destination) === "/portfolio" && appOf(href(win)) !== "/portfolio"
+  return entersPortfolio || ownWindow(destination) || ownWindow(href(win))
+    ? open(state, destination, desktop)
+    : navigate(state, id, destination)
 }
 
 export function launch(state: Workspace, app: string, desktop: { w: number; h: number }): Workspace {

@@ -261,7 +261,10 @@ function StrategyWorkspace({ id, tab, navigate }: { id: string; tab: string; nav
   }
 
   return <>
-    <Button variant="link" className="justify-self-start px-0" asChild><a href="/strategies">All strategies</a></Button>
+    <div className="flex flex-wrap gap-x-4">
+      <Button variant="link" className="px-0" asChild><a href="/strategies">All strategies</a></Button>
+      {tab === "paper" && <Button variant="link" className="px-0" asChild><a href="/portfolio">Open paper portfolio</a></Button>}
+    </div>
     <Failure error={loadError ?? error} />
     {loadError && <Button variant="outline" onClick={() => { setLoadError(null); setRetry(value => value + 1) }}>Retry strategy</Button>}
     {notice && <p role="status" className="text-sm">{notice}</p>}

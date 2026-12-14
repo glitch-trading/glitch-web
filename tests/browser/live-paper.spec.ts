@@ -1,5 +1,6 @@
 import { resolve, sep } from "node:path"
 import { expect, test } from "@playwright/test"
+import { partial } from "../fixtures/portfolio"
 import { createPaperRunner } from "../fixtures/paper-runner"
 import { FLAT_SOURCE } from "../../src/lib/strategy-blocks"
 
@@ -11,6 +12,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		const fixture = createPaperRunner()
 		let changeVersionOnStart = true
 		let failNextPreview = false
+		let failStrategy = false
 		let holdStateChecks = false
 		const reconnect = Promise.withResolvers<void>()
 		const background = Promise.withResolvers<void>()
@@ -30,7 +32,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 			const version = (await (await fixture.request("GET")).json()).version
 			const strategy = { id: "demo", name: "Paper demo", version, read_only: false }
 			if (path === "/api/strategies") return route.fulfill({ json: { strategies: [strategy] } })
-			if (path === "/api/strategies/demo") return route.fulfill({
+			if (path === "/api/v1/portfolio" && request.method() === "GET") {
+				return route.fulfill({ json: { ...partial, halted: true } })
+			}
+			if (path === "/api/strategies/demo") return failStrategy ? route.fulfill({ status: 503 }) : route.fulfill({
 				json: { ...strategy, versions: [version], source: FLAT_SOURCE },
 			})
 			if (!path.startsWith(prefix)) return route.fulfill({ status: 404 })
@@ -107,6 +112,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await expect(running).toHaveText(pinned)
 		await expect(page.getByText(/^Saved version/).locator("code")).not.toHaveText(pinned)
 		await expect(page.getByLabel("Paper capital", { exact: true })).toHaveValue("2000")
+		const portfolio = page.getByRole("link", { name: "Open paper portfolio" })
+		const openPortfolio = page.getByRole("button", { name: "Portfolio", exact: true })
+		const openStrategies = page.getByRole("button", { name: "Strategies", exact: true })
+		await portfolio.click()
+		await expect(page.getByText("Paper portfolio halted", { exact: true })).toBeVisible()
+		await expect(page.getByText(/Unbalanced.*4 BETA confirmed/)).toBeVisible()
+		await openStrategies.click()
 		await page.getByRole("button", { name: "Stop paper session" }).click()
 		await expect(page.getByText("Paper session stopped.")).toBeVisible()
 		fixture.blockLeg()
@@ -123,5 +135,23 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 		await blockedLeg.getByRole("link").first().click()
 		await expect(page.locator('.react-flow__node.selected[data-id="action"]')).toBeVisible()
 		await expect(page.getByRole("button", { name: "Save version" })).toHaveCount(0)
+		await page.getByRole("region", { name: "Paper demo · builder", exact: true }).getByRole("button", { name: "Close", exact: true }).click()
+		await openPortfolio.click()
+		await page.getByRole("link", { name: "BETA · Paper venue B" }).click()
+		const fill = page.getByRole("link", { name: "Event fill-4" })
+		await fill.click()
+		await expect(fill).toHaveAttribute("aria-current", "true")
+		await expect(page.getByText("Order order-7")).toBeVisible()
+		await page.reload()
+		await expect(fill).toHaveAttribute("aria-current", "true")
+		await page.keyboard.press("Escape")
+		await openStrategies.click()
+		await expect(portfolio).toBeVisible()
+		failStrategy = true
+		await page.reload()
+		await expect(page.getByRole("button", { name: "Retry strategy" })).toBeVisible()
+		await portfolio.click()
+		await expect(page.getByText("Paper portfolio halted", { exact: true })).toBeVisible()
+		await page.screenshot({ path: test.info().outputPath("halt-after-strategy-failure.png") })
 	})
 }
