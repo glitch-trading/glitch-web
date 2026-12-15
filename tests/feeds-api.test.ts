@@ -124,11 +124,17 @@ test("live and archive detail accept optional measured history and reject invali
     (history: unknown) => clientFor(history).liveDetail("base"),
     (history: unknown) => clientFor(history).detail("base", "2024-02"),
   ]
+  const lastInstant = [{ at_ms: 8.64e15, ingest_latency_ms: 0, data_age_seconds: 0 }]
   for (const read of readers) {
     assert.equal((await read(undefined)).history, undefined)
     assert.deepEqual((await read(valid)).history, valid)
-    for (const invalid of [null, [...valid].reverse(), [{ ...valid[0], at_ms: 1e17 }],
-      [{ ...valid[0], ingest_latency_ms: -1 }], [{ ...valid[0], data_age_seconds: "2" }]]) {
+    assert.deepEqual((await read(lastInstant)).history, lastInstant)
+    for (const invalid of [
+      null, [...valid].reverse(), [valid[0], valid[0]],
+      [{ ...valid[0], at_ms: 1e17 }], [{ ...valid[0], at_ms: 8.64e15 + 1 }],
+      [{ at_ms: 60_000, data_age_seconds: 2 }],
+      [{ ...valid[0], ingest_latency_ms: -1 }], [{ ...valid[0], data_age_seconds: "2" }],
+    ]) {
       await assert.rejects(read(invalid), /invalid feed history/)
     }
   }
