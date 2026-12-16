@@ -243,6 +243,11 @@ function isHistory(value: unknown): value is HistoryPoint[] {
   return true
 }
 
+function readHistory(value: unknown): HistoryPoint[] | undefined {
+  if (value === undefined || isHistory(value)) return value
+  throw new Error("Feed API returned invalid feed history")
+}
+
 function isJob(value: unknown): value is Job {
   return record(value)
     && typeof value.id === "number" && Number.isSafeInteger(value.id)
@@ -322,9 +327,9 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
       if (result.archive_visible !== undefined && typeof result.archive_visible !== "boolean") {
         throw new Error("Feed API returned invalid archive visibility")
       }
-      const { history, rest_settings } = result
+      const { rest_settings } = result
       if (rest_settings !== undefined && !validRestSettings(rest_settings)) throw new Error("Feed API returned invalid REST settings")
-      if (history !== undefined && !isHistory(history)) throw new Error("Feed API returned invalid feed history")
+      const history = readHistory(result.history)
       return { ...result, history, rest_settings, jobs: listOf(result, "jobs", isJob) }
     },
     async list(period: string): Promise<FeedList> {
@@ -343,10 +348,9 @@ export function createFeedsClient(fetcher: typeof fetch = (...args) => fetch(...
       if (!isDataset(result)) {
         throw new Error("Feed API returned invalid feed detail")
       }
-      const { history, quarantine_reasons } = result as DatasetSummary & { history?: unknown; quarantine_reasons?: unknown }
-      if (history !== undefined && !isHistory(history)) {
-        throw new Error("Feed API returned invalid feed history")
-      }
+      const detail = result as DatasetSummary & { history?: unknown; quarantine_reasons?: unknown }
+      const history = readHistory(detail.history)
+      const { quarantine_reasons } = detail
       if (quarantine_reasons !== undefined && (!Array.isArray(quarantine_reasons)
         || !quarantine_reasons.every(reason => typeof reason === "string"))) {
         throw new Error("Feed API returned invalid quarantine reasons")
